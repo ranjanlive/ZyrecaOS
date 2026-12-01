@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <rect width="128" height="128" rx="28" fill="#0A0A0A"/>
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <g id="zyreca-os-mark" transform="translate(64 64) scale(0.80) translate(-64 -64)">
+    <!-- Soft neon glow pass matching agent.zyreca.com -->
+    <g filter="url(#glow)" opacity="0.55" fill="none" stroke="#C6F432" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="28" y="28" width="72" height="72" rx="18" stroke-width="8"/>
+      <!-- Top & bottom kernel bus pins -->
+      <path d="M51 24V15 M77 24V15 M51 104V113 M77 104V113" stroke-width="7"/>
+      <!-- Left & right I/O bus pins -->
+      <path d="M24 51H15 M24 77H15 M104 51H113 M104 77H113" stroke-width="7"/>
+      <!-- Geometric Z core -->
+      <path d="M49 50H79L49 78H79" stroke-width="8"/>
+    </g>
+    <!-- Crisp foreground vector pass -->
+    <g fill="none" stroke="#C6F432" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="28" y="28" width="72" height="72" rx="18" stroke-width="8"/>
+      <path d="M51 24V15 M77 24V15 M51 104V113 M77 104V113" stroke-width="7"/>
+      <path d="M24 51H15 M24 77H15 M104 51H113 M104 77H113" stroke-width="7"/>
+      <path d="M49 50H79L49 78H79" stroke-width="8"/>
+    </g>
+  </g>
+</svg>

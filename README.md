@@ -50,6 +50,7 @@ G:\CustomOS-Research\
 │   └── tools\                             # Upstream ncurses-6.6, nano-8.7.1 & htop-3.5.3 + SHA-256
 ├── repo\
 │   └── x86_64\                            # Deployable zpkg repository (INDEX.txt + packages/*.zpkg + SHA-256)
+├── website\                               # Official os.zyreca.com website + icon + /repo/x86_64 static root
 └── artifacts\
     ├── x86_64\
     │   ├── linux-7.3.7-universal\

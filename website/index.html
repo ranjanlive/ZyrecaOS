@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZyrecaOS — Lightweight Linux 7.3.7 OS with Custom C PID 1 &amp; zpkg</title>
+  <meta name="description" content="ZyrecaOS (os.zyreca.com) is an independent, pure static musl + Linux 7.3.7 operating system featuring a custom C PID 1 service manager, hybrid UEFI/BIOS installer, and native zpkg repository.">
+  <meta name="theme-color" content="#070807">
+  <meta property="og:title" content="ZyrecaOS — Independent Linux 7.3.7 OS">
+  <meta property="og:description" content="Pure upstream static musl userland, custom C PID 1 service supervisor, full laptop Wi-Fi/UEFI installer, and live zpkg package repository.">
+  <meta property="og:image" content="./assets/zyreca-os-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/zyreca-os-icon.svg">
+  <link rel="apple-touch-icon" href="./assets/zyreca-os-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a href="#top" class="brand">
+        <img src="./assets/zyreca-os-icon.svg" alt="ZyrecaOS Logo">
+        <span class="brand-name">ZyrecaOS</span>
+        <span class="brand-tag">v0.4.1</span>
+      </a>
+
+      <nav class="nav-links" id="nav-links">
+        <a href="#architecture">Architecture</a>
+        <a href="#repo">zpkg Repo</a>
+        <a href="#tools">System Tools</a>
+        <a href="#hardware">Hardware</a>
+        <a href="#build">Build &amp; ISO</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-ghost btn-sm" href="https://agent.zyreca.com" target="_blank" rel="noopener">Zyreca Agent</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/ranjanlive/ZyrecaOS" target="_blank" rel="noopener">GitHub</a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle Menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="status-pill">
+            <span class="pulse-dot"></span>
+            <span>os.zyreca.com &middot; Kernel 7.3.7-universal (x86_64)</span>
+          </div>
+          <h1>Zero bloat.<br>Pure <span class="hl">static musl</span> &amp; custom <span class="hl">C PID 1</span>.</h1>
+          <p class="hero-sub">
+            ZyrecaOS is an independent, open-source Linux operating system built from upstream C sources — zero systemd, zero glibc bloat, universal 6,082-driver hardware support, a hybrid BIOS+UEFI disk installer, and the native <code>zpkg</code> repository.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="#repo">Explore zpkg Repository</a>
+            <a class="btn btn-ghost" href="#build">Build &amp; Boot ISO (383 MB)</a>
+          </div>
+          <div class="hero-cmd">
+            <code>git clone https://github.com/ranjanlive/ZyrecaOS.git</code>
+            <button type="button" class="copy-btn" data-copy="git clone https://github.com/ranjanlive/ZyrecaOS.git">Copy</button>
+          </div>
+        </div>
+
+        <div class="terminal-card" aria-label="ZyrecaOS live terminal preview">
+          <div class="terminal-top">
+            <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="term-tabs">
+              <button type="button" class="term-tab active" data-tab="boot">Boot &amp; PID 1</button>
+              <button type="button" class="term-tab" data-tab="zpkg">zpkg</button>
+              <button type="button" class="term-tab" data-tab="install">Wi-Fi &amp; Install</button>
+            </div>
+          </div>
+          <pre class="terminal-body" id="terminal-body"></pre>
+        </div>
+      </div>
+
+      <div class="container metrics-bar">
+        <div class="metric-box">
+          <div class="metric-val">7.3.7</div>
+          <div class="metric-label">Upstream Linux kernel</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val">6,082</div>
+          <div class="metric-label">Stripped .ko modules</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val">22</div>
+          <div class="metric-label">Static musl binaries</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val">383 MB</div>
+          <div class="metric-label">Hybrid BIOS+UEFI ISO</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val">0</div>
+          <div class="metric-label">systemd / glibc blobs</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">System Architecture</div>
+            <h2>Built from raw kernel &amp; C sources</h2>
+            <p class="section-desc">
+              Every binary from early initramfs to networking and package management is compiled statically against <code>musl</code> or written directly in C.
+            </p>
+          </div>
+        </div>
+
+        <div class="cards-3">
+          <article class="card">
+            <span class="card-badge">src/init/stage1_init.c</span>
+            <h3>Two-Stage C PID 1</h3>
+            <p>
+              Stage-1 mounts virtual filesystems, loads 25 early storage/USB/HID modules, finds Live SquashFS or installed <code>ext4</code> UUID partitions, and hands off via <code>switch_root</code>.
+            </p>
+          </article>
+          <article class="card">
+            <span class="card-badge">src/init/init.c + osctl.c</span>
+            <h3>Declarative Supervisor</h3>
+            <p>
+              Stage-2 reads <code>/etc/zyreca/services.conf</code>, streams service stdout/stderr to <code>/var/log/&lt;svc&gt;.log</code>, listens to kernel Netlink uevents for hotplug drivers, and cleanly remounts read-only on shutdown.
+            </p>
+          </article>
+          <article class="card">
+            <span class="card-badge">BusyBox 1.38.0 + OpenSSL 3.6.5</span>
+            <h3>Pure Static Userland</h3>
+            <p>
+              407 BusyBox applets, GNU <code>nano 8.7.1</code>, <code>curl 8.23.0</code> with CA roots, <code>wpa_supplicant 2.12</code> (WPA2/WPA3), <code>dropbear 2026.94</code> SSH, and GPT partitioning tools — zero host distro strings.
+            </p>
+          </article>
+        </div>
+
+        <div class="pipeline">
+          <div class="pipe-step">
+            <div class="pipe-num">01 / FIRMWARE</div>
+            <strong>UEFI &amp; Legacy BIOS</strong>
+            <span>Standalone <code>BOOTX64.EFI</code> + custom <code>zyreca-bios-boot</code> MBR/GPT chainloader.</span>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">02 / STAGE 1</div>
+            <strong>stage1_init (54 KB)</strong>
+            <span>Coldplugs NVMe/AHCI/USB/ISO drivers and activates SquashFS+OverlayFS or <code>ext4</code> root.</span>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">03 / STAGE 2</div>
+            <strong>init (62 KB)</strong>
+            <span>Starts <code>zram-init</code>, <code>zyreca-net</code> DHCP + NTP sync, and supervises services cleanly.</span>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">04 / UPDATES</div>
+            <strong>zpkg Over HTTPS</strong>
+            <span>Fetches verified <code>.tar.xz</code> packages directly from <code>os.zyreca.com/repo/x86_64</code>.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live zpkg Repository -->
+    <section class="section" id="repo">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Package Repository</div>
+            <h2>Live <code>zpkg</code> Repository (<code>x86_64</code>)</h2>
+            <p class="section-desc">
+              Hosted directly at <code>https://os.zyreca.com/repo/x86_64</code>. Every <code>.zpkg</code> archive contains <code>PKGINFO</code> metadata and is verified against its SHA-256 hash before extraction.
+            </p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ranjanlive/ZyrecaOS/blob/main/docs/ZPKG_GUIDE.md" target="_blank" rel="noopener">Read ZPKG_GUIDE.md</a>
+        </div>
+
+        <div class="repo-shell">
+          <div class="repo-toolbar">
+            <div class="repo-endpoint">
+              <span style="font-size:0.82rem;color:var(--text-muted);">Endpoint:</span>
+              <code>https://os.zyreca.com/repo/x86_64</code>
+              <button type="button" class="copy-btn" data-copy="https://os.zyreca.com/repo/x86_64">Copy URL</button>
+            </div>
+            <div class="repo-search">
+              <input id="repo-filter" type="search" placeholder="Search packages (e.g. htop, amdgpu)..." aria-label="Search packages">
+            </div>
+          </div>
+
+          <div class="repo-table-wrap">
+            <table class="repo-table">
+              <thead>
+                <tr>
+                  <th>Package &amp; SHA-256</th>
+                  <th>Version</th>
+                  <th>Size</th>
+                  <th>Description</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="repo-tbody">
+                <tr>
+                  <td colspan="5" style="color:var(--text-muted);text-align:center;padding:1.5rem;">Loading repository index...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="repo-footer">
+            <div>
+              <span id="repo-count">0 packages</span> &middot;
+              <span id="repo-status" style="color:var(--teal);">Checking INDEX.txt...</span>
+            </div>
+            <div class="repo-links">
+              <a href="./repo/x86_64/INDEX.txt" target="_blank">INDEX.txt</a>
+              <a href="./repo/x86_64/packages/SHA256SUMS.txt" target="_blank">packages/SHA256SUMS.txt</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Built-in CLI Tools -->
+    <section class="section" id="tools">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Native Tooling</div>
+            <h2>Purpose-built OS utilities</h2>
+            <p class="section-desc">
+              Lightweight tools shipped inside the base image — controllable cleanly from shell or scripts.
+            </p>
+          </div>
+        </div>
+
+        <div class="cli-grid">
+          <article class="cli-card">
+            <header>
+              <code class="cmd-title">osctl</code>
+              <span class="cmd-lang">C + Unix IPC</span>
+            </header>
+            <p>Control supervised services, read logs, trigger coldplug scans, and cleanly power off or reboot.</p>
+            <div class="cli-snippet">osctl status | osctl start sshd | osctl logs zyreca-net | osctl poweroff</div>
+          </article>
+
+          <article class="cli-card">
+            <header>
+              <code class="cmd-title">zpkg</code>
+              <span class="cmd-lang">POSIX sh + curl + unxz</span>
+            </header>
+            <p>Sync package indexes, search software, resolve dependencies, verify SHA-256, and upgrade cleanly.</p>
+            <div class="cli-snippet">zpkg update &amp;&amp; zpkg install htop &amp;&amp; zpkg list</div>
+          </article>
+
+          <article class="cli-card">
+            <header>
+              <code class="cmd-title">zyreca-wifi &amp; zyreca-net</code>
+              <span class="cmd-lang">iw + wpa_supplicant + udhcpc</span>
+            </header>
+            <p>Auto-connect Ethernet or saved Wi-Fi networks at boot, manage saved SSIDs, and sync NTP time.</p>
+            <div class="cli-snippet">zyreca-wifi scan | zyreca-wifi connect "SSID" "PASS" | zyreca-wifi saved</div>
+          </article>
+
+          <article class="cli-card">
+            <header>
+              <code class="cmd-title">zyreca-install &amp; zyreca-part</code>
+              <span class="cmd-lang">sfdisk + mkfs + GRUB</span>
+            </header>
+            <p>Partition GPT disks and install standalone UEFI + Legacy BIOS ZyrecaOS with Wi-Fi settings carried over.</p>
+            <div class="cli-snippet">zyreca-install /dev/nvme0n1 &nbsp;|&nbsp; zyreca-power status</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hardware Support -->
+    <section class="section" id="hardware">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Hardware Matrix</div>
+            <h2>Real hardware support &amp; honest boundaries</h2>
+          </div>
+        </div>
+
+        <div class="cards-2">
+          <article class="card">
+            <span class="card-badge">Ready Out of the Box</span>
+            <h3>CPUs, Storage, Input &amp; Laptop Wireless</h3>
+            <ul class="hw-list">
+              <li><span class="tag-ok">READY</span><span>Intel &amp; AMD <code>x86_64</code> CPUs, NVMe, AHCI SATA, USB 3.x/UAS, SD/MMC storage.</span></li>
+              <li><span class="tag-ok">READY</span><span>Intel <code>i915</code> integrated graphics + laptop touchpads/HID (<code>i2c-hid</code>, <code>usbhid</code>, gamepads).</span></li>
+              <li><span class="tag-ok">READY</span><span>Intel <code>iwlwifi</code>, Atheros, Realtek <code>rtw88/89</code>, MediaTek <code>mt76/79</code>, Broadcom Wi-Fi &amp; Bluetooth firmware + <code>regulatory.db</code>.</span></li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">Modular &amp; Roadmap</span>
+            <h3>Discrete GPUs, Audio &amp; Wayland Desktop</h3>
+            <ul class="hw-list">
+              <li><span class="tag-ok">ZPKG</span><span>AMD Radeon (<code>amdgpu</code> / <code>radeon</code>) firmware available via <code>zpkg install zyreca-fw-amdgpu</code> without inflating the base ISO.</span></li>
+              <li><span class="tag-opt">TTY / DRM</span><span>NVIDIA laptops run out of the box on kernel framebuffer / <code>nouveau</code> TTY; proprietary NVIDIA + CUPS printing are outside the CLI base image.</span></li>
+              <li><span class="tag-opt">NEXT</span><span>Phase 3 Desktop: <code>PipeWire</code> audio, <code>Mesa</code> OpenGL/Vulkan, and a lightweight Wayland compositor.</span></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Build & Verify -->
+    <section class="section" id="build">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Open Source &amp; Reproducible</div>
+            <h2>Build ZyrecaOS yourself from source</h2>
+            <p class="section-desc">
+              Full reproducible build scripts (Steps 01–10), kernel config, and SHA-256 verification manifests are open-source under the MIT License.
+            </p>
+          </div>
+        </div>
+
+        <div class="cards-2">
+          <div class="code-block">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;">
+              <span class="eyebrow" style="margin:0;">Build Pipeline (WSL2 / Ubuntu 24.04)</span>
+              <button type="button" class="copy-btn" data-copy="git clone https://github.com/ranjanlive/ZyrecaOS.git && cd ZyrecaOS && less docs/BUILD_GUIDE.md">Copy</button>
+            </div>
+<pre>git clone https://github.com/ranjanlive/ZyrecaOS.git
+cd ZyrecaOS
+
+# Follow docs/BUILD_GUIDE.md:
+./scripts/01-install-toolchain.sh
+./scripts/02-configure-kernel.sh
+./scripts/03-build-kernel.sh
+./scripts/05-build-busybox.sh
+./scripts/06-build-network-userland.sh
+./scripts/07-fetch-firmware.sh
+./scripts/08-build-disk-tools.sh
+./scripts/09-build-cli-extras.sh
+./scripts/10-build-zpkg-repo.sh
+./scripts/04-build-initramfs-and-iso.sh</pre>
+          </div>
+
+          <div class="code-block">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;">
+              <span class="eyebrow" style="margin:0;">Boot in QEMU or Flash to USB</span>
+              <button type="button" class="copy-btn" data-copy="powershell -ExecutionPolicy Bypass -File scripts\boot-qemu.ps1 -Uefi">Copy</button>
+            </div>
+<pre># Boot Live ISO in UEFI (OVMF)
+powershell -ExecutionPolicy Bypass -File scripts\boot-qemu.ps1 -Uefi
+
+# Or use zpkg right after booting:
+zpkg update
+zpkg search
+zpkg install htop
+
+# Read complete docs:
+#  - docs/BUILD_GUIDE.md
+#  - docs/ZPKG_GUIDE.md
+#  - docs/ROADMAP.md</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div style="display:flex;align-items:center;gap:0.75rem;">
+        <img src="./assets/zyreca-os-icon.svg" alt="ZyrecaOS" width="28" height="28" style="border-radius:7px;">
+        <span><strong>ZyrecaOS</strong> (<code>os.zyreca.com</code>) &middot; MIT Licensed &middot; Copyright &copy; 2026 Rajeev Ranjan</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ranjanlive/ZyrecaOS" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/ranjanlive/ZyrecaOS/releases" target="_blank" rel="noopener">ISO Releases</a>
+        <a href="./repo/x86_64/INDEX.txt">zpkg INDEX.txt</a>
+        <a href="https://agent.zyreca.com" target="_blank" rel="noopener">agent.zyreca.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
