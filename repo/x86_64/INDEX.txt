@@ -18,11 +18,20 @@ tree|2.2.1|24136|a6d65151b9f58efee0fbca0febbb338178747262c39e793a98b3805db26a708
 unzip|6.0|70536|6c843ac803a604d04b9ad4377b79515ad77fe95d7faad3db2211eec7571472ef|musl-libc|Info-ZIP UnZip 6.0 archive extractor|unzip-6.0-x86_64.zpkg
 usbutils|007|287984|c2b21994a57404ad897a6d4a0ec9bbdca055caf269c553bc8d48480eb756068a|musl-libc|USB device inspection tools (lsusb, usb-devices + usb.ids)|usbutils-007-x86_64.zpkg
 vim|9.1.1198|3347016|afd3fad8e5064f70002d374d2e454924810918efce4a745d7d57238d60b3e779|musl-libc|Vim 9.1 modal programmer text editor (UTF-8)|vim-9.1.1198-x86_64.zpkg
-htop|3.5.3|236936|d3deb2f2011f4585f5a04ebe945afece015f12ca923f8958dec202eb6cd9de2f||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
-zyreca-tools|0.5.0|68908|4cd802de39c08365125c371111816914c51857df1ccd501ba815fac4ca72e1ec||ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo|zyreca-tools-0.5.0-x86_64.zpkg
-zyreca-base|0.5.0|8411572|7274550d81fa01735c4b8ddbb9f17549e25337cffd1659ff9a8cb997520a58d6|zyreca-tools|ZyrecaOS base PID 1, BusyBox, OpenSSL 3.6.5, musl libs & shell defaults|zyreca-base-0.5.0-x86_64.zpkg
-zyreca-kernel|7.3.7|16385040|6eef270eb04f472241f3837182727d0005339d3878ec2150f669b17d4b19a010||ZyrecaOS Linux 7.3.7 universal kernel + Stage-1 initramfs|zyreca-kernel-7.3.7-x86_64.zpkg
-zyreca-fw-amdgpu|2026.12|25542132|cf111cfa86c4f2c275f59da76c7546bfd2269d47326f532ee3fdee705cf0f0fa||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg
 git|2.49.0|3102528|18e21740fa5d50637aefea5c3d400f4984d699be5af423057d57c3396ee17432|musl-libc|Git 2.49.0 distributed VCS with OpenSSL 3.6.5 HTTPS|git-2.49.0-x86_64.zpkg
 pciutils|3.13.0|362748|147db8d4a25db6db811a90f323f2ce1cf7b089dd6c230fc072de708bacb1b9a1|musl-libc|PCI bus inspection tools (lspci, setpci + pci.ids)|pciutils-3.13.0-x86_64.zpkg
 rfkill|2.42.4|42624|dbd0da9161cf49c2a2368556cbb9c97c1138f7e1bc840f523c6904a6440b9672|musl-libc|Linux RF switch tool for Wi-Fi and Bluetooth radios|rfkill-2.42.4-x86_64.zpkg
+wayland-base|1.23.0|608876|164e569ffa2b25dc4484d6a6a992efd7eab7fcaf790ef724dcfa2f71a8260865|musl-libc|Wayland 1.23.0 runtime libraries, protocols, libffi & libxml2|wayland-base-1.23.0-x86_64.zpkg
+gui-drm|2.4.124|299740|047394c89534cf7e8e3f6d2715cbf4d7cf121a7921e2cf61f2eabf0f86a33525|musl-libc|libdrm, libpciaccess & pixman GPU/2D acceleration libs|gui-drm-2.4.124-x86_64.zpkg
+mesa-dri|24.3.4|5685792|fac7828027f1bb1a4216d6cb728bda2a5dfcea6e1125e123d63fc83335f83590|wayland-base,zyreca-input-seat,gui-drm|Mesa 24.3.4 OpenGL ES 2.0 / EGL / GBM GPU drivers (iris, crocus, virgl, softpipe)|mesa-dri-24.3.4-x86_64.zpkg
+pipewire|1.2.7|1186620|f184c330c09c1b92a150ffea116adaab0a7f457a13addbd4343378d14b9888b2|alsa-utils|PipeWire 1.2.7 low-latency audio routing daemon & ALSA bridge|pipewire-1.2.7-x86_64.zpkg
+htop|3.5.3|237008|bf2ec386ca0fd7d0d01d64dfb435aaa9e88ed58369cd966d0ca59f82a32702ad||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
+zyreca-base|0.5.0|8412028|ff1cdd6ced6eeab61ea95d278c498f3c22e5cd4d6166e030bec11ba218e80ac0|zyreca-tools|ZyrecaOS base PID 1, BusyBox, OpenSSL 3.6.5, musl libs & shell defaults|zyreca-base-0.5.0-x86_64.zpkg
+zyreca-kernel|7.3.7|16384552|acc961e4eaf9b21d730d8bf1decf465a90addd3b9aa516d1beb2e990149fef2c||ZyrecaOS Linux 7.3.7 universal kernel + Stage-1 initramfs|zyreca-kernel-7.3.7-x86_64.zpkg
+zyreca-fw-amdgpu|2026.12|25541688|0a9b259cbb49bb73efd436f5d49eacb0ccf860e8aaa235fefb2d8997ba4c85ae||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg
+zyreca-input-seat|0.5.0|716460|16d3312311d4a5f92bee0b586ad3814bff15dfe24d111b2c8acb0cb94bf79546|wayland-base|seatd, libudev-zero, libevdev, libinput & libxkbcommon input stack|zyreca-input-seat-0.5.0-x86_64.zpkg
+zyreca-fonts-cairo|1.18.2|1678872|1f8fde3a886031924da8afa0400e607a9a7420ffad486afb198de4ef66c07890|wayland-base,gui-drm|Cairo 1.18, FreeType, Fontconfig, DejaVu fonts & fcft UI text stack|zyreca-fonts-cairo-1.18.2-x86_64.zpkg
+wlroots|0.18.2|336608|88ebf851a99cd2c33ae94687dfbdeea2f7ce63bf4616cd4b0f24a1e81029c56a|wayland-base,zyreca-input-seat,gui-drm,mesa-dri|Modular Wayland compositor library (DRM/libinput/GLES2/Pixman)|wlroots-0.18.2-x86_64.zpkg
+foot|1.20.2|196664|90573a1c05db78974afee83791e69ca656d3330fe78111a7ed7f8b6f644d23bd|wayland-base,zyreca-input-seat,zyreca-fonts-cairo|Fast native Wayland terminal emulator (Zyreca dark + lime theme)|foot-1.20.2-x86_64.zpkg
+zyreca-desktop|0.5.0|29776|3efeafa9578c45549de767dc3855bec3afc8d623633cc7c6d9826c11bcb0f065|wlroots,foot,pipewire|ZyrecaOS custom Wayland compositor (zyreca-wm), top bar, dock, launcher & PipeWire desktop|zyreca-desktop-0.5.0-x86_64.zpkg
+zyreca-tools|0.5.0|68960|11cb657bbb702ee7f1b6ba01bb7a6620d7cc4e9a46013555aa8490537e4f11df||ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo|zyreca-tools-0.5.0-x86_64.zpkg

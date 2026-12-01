@@ -22,7 +22,7 @@
       <a href="#top" class="brand">
         <img src="./assets/zyreca-os-icon.svg" alt="ZyrecaOS Logo">
         <span class="brand-name">ZyrecaOS</span>
-        <span class="brand-tag">v0.4.1</span>
+        <span class="brand-tag">v0.5</span>
       </a>
 
       <nav class="nav-links" id="nav-links">
@@ -56,7 +56,7 @@
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="#repo">Explore zpkg Repository</a>
-            <a class="btn btn-ghost" href="#build">Build &amp; Boot ISO (383 MB)</a>
+            <a class="btn btn-ghost" href="#build">Build CLI (387 MB) &amp; Desktop (404 MB) ISOs</a>
           </div>
           <div class="hero-cmd">
             <code>git clone https://github.com/ranjanlive/ZyrecaOS.git</code>
@@ -87,12 +87,12 @@
           <div class="metric-label">Stripped .ko modules</div>
         </div>
         <div class="metric-box">
-          <div class="metric-val">22</div>
-          <div class="metric-label">Static musl binaries</div>
+          <div class="metric-val">35</div>
+          <div class="metric-label">Signed .zpkg packages</div>
         </div>
         <div class="metric-box">
-          <div class="metric-val">383 MB</div>
-          <div class="metric-label">Hybrid BIOS+UEFI ISO</div>
+          <div class="metric-val">387 / 404 MB</div>
+          <div class="metric-label">CLI &amp; Wayland Desktop ISOs</div>
         </div>
         <div class="metric-box">
           <div class="metric-val">0</div>
@@ -349,7 +349,10 @@ cd ZyrecaOS
               <span class="eyebrow" style="margin:0;">Boot in QEMU or Flash to USB</span>
               <button type="button" class="copy-btn" data-copy="powershell -ExecutionPolicy Bypass -File scripts\boot-qemu.ps1 -Uefi">Copy</button>
             </div>
-<pre># Boot Live ISO in UEFI (OVMF)
+<pre># Boot Desktop Wayland Edition in UEFI (OVMF + VirtIO-GPU)
+powershell -ExecutionPolicy Bypass -File scripts\boot-qemu.ps1 -Uefi -Desktop
+
+# Or boot CLI Edition in UEFI (OVMF)
 powershell -ExecutionPolicy Bypass -File scripts\boot-qemu.ps1 -Uefi
 
 # Or use zpkg right after booting:

@@ -157,10 +157,11 @@ cmd_add() {
     cp -a /etc/skel/. "/home/$user/" 2>/dev/null || true
   fi
   add_to_group_if_exists "$user" users
+  for g in video audio input; do
+    add_to_group_if_exists "$user" "$g"
+  done
   if [ "$is_admin" = "1" ]; then
-    for g in wheel video audio input; do
-      add_to_group_if_exists "$user" "$g"
-    done
+    add_to_group_if_exists "$user" wheel
   fi
 
   chown -R "$user:$user" "/home/$user" 2>/dev/null || chown -R "$user" "/home/$user"

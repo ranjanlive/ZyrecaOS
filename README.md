@@ -22,7 +22,7 @@ G:\CustomOS-Research\
 │   │   ├── zyreca_sudo.c                  # Static musl setuid privilege runner (/bin/sudo + /bin/doas)
 │   │   ├── ipc.h                          # Unix socket IPC & ZyrecaOS branding constants
 │   │   └── Makefile                       # Compiles stripped static musl binaries
-│   └── tools\
+│   └── tools\                             # ZyrecaOS CLI shell tools
 │       ├── zyreca-net                     # Auto Ethernet + saved Wi-Fi (/etc/wpa_supplicant.conf) DHCP bring-up
 │       ├── zyreca-wifi                    # Wi-Fi scan/connect/saved/forget CLI (iw + wpa_supplicant + udhcpc)
 │       ├── zyreca-part                    # Interactive & CLI Partition/Disk Manager (fdisk/sfdisk/wipefs/mkfs)
@@ -32,11 +32,19 @@ G:\CustomOS-Research\
 │       ├── zyreca-info                    # Hardware/system/network/battery/disk CLI summary
 │       ├── zyreca-upgrade                 # In-place SSD & signed-zpkg OS upgrader (preserves /home, users, Wi-Fi)
 │       └── zpkg                           # Ed25519-signed HTTPS .zpkg package manager (os.zyreca.com)
+│   └── desktop\                           # Custom C Wayland Compositor & Shell UI (branch desktop)
+│       ├── zyreca-wm.c                    # wlroots 0.18 compositor (xdg-shell, layer-shell, titlebars, tiling)
+│       ├── zyreca-bar.c                   # wlr-layer-shell + Cairo top status bar (CPU, RAM, Net, clock, triggers)
+│       ├── zyreca-dock.c                  # Floating capsule app dock
+│       ├── zyreca-launcher.c              # Searchable application & power overlay modal (--power)
+│       ├── zyreca-session                 # seatd + PipeWire + Wayland session launcher
+│       ├── zyreca_theme.h                 # Obsidian #0A0A0A + Neon-Lime #C6F432 palette & layout geometry
+│       └── Makefile                       # Cross-compiles stripped dynamic musl binaries
 ├── scripts\
 │   ├── 01-install-toolchain.sh            # Install WSL2/Ubuntu kernel, musl, SquashFS & UEFI ISO tools
 │   ├── 02-configure-kernel.sh             # Configure universal modular Linux 7.3.7 (.config)
 │   ├── 03-build-kernel.sh                 # Compile bzImage + 6,082 stripped .ko modules
-│   ├── 04-build-initramfs-and-iso.sh      # Compile C PID 1 & GRUB payloads, pack SquashFS + ZyrecaOS ISO
+│   ├── 04-build-initramfs-and-iso.sh      # Compile C PID 1 & GRUB payloads, build CLI or Desktop ISO (`EDITION=cli|desktop`)
 │   ├── 05-build-busybox.sh                # Compile upstream BusyBox 1.38.0 statically with musl-gcc
 │   ├── 06-build-network-userland.sh       # Build static musl zlib, libnl, OpenSSL, iw, wpa_supplicant, dropbear, curl
 │   ├── 07-fetch-firmware.sh               # Sparse-fetch upstream laptop Wi-Fi, NIC, Bluetooth & i915 firmware
@@ -48,8 +56,10 @@ G:\CustomOS-Research\
 │   ├── 12-build-native-dev-zpkg.sh        # Build native ZyrecaOS gcc/g++/binutils/make/musl-dev/dev-essentials .zpkg
 │   ├── 13-build-python3-zpkg.sh           # Cross-compile Python 3.13.2 + OpenSSL/sqlite3/ffi/pip/venv .zpkg
 │   ├── 14-build-cli-extras-zpkg.sh        # Cross-compile pciutils, usbutils, alsa-utils, ethtool, rfkill, git, tmux, vim, bash, tree, unzip, rsync
+│   ├── 15-build-gui-base-zpkg.sh          # Cross-compile Wayland 1.23, seatd, libinput, Mesa 24.3, Cairo, PipeWire 1.2 .zpkg
+│   ├── 16-build-wlroots-and-apps-zpkg.sh  # Cross-compile wlroots 0.18.2, foot 1.20.2 & custom zyreca-desktop .zpkg
 │   ├── import-alpine-zpkg.sh              # apk2zpkg host converter for Alpine musl 1.2.5 utilities
-│   ├── boot-qemu.ps1                      # Launch in QEMU (Serial, Graphical BIOS, or UEFI OVMF)
+│   ├── boot-qemu.ps1                      # Launch in QEMU (-Uefi, -Desktop, -Graphical, or serial)
 │   └── write-usb.ps1                      # Guarded raw DD USB flasher for real UEFI/BIOS hardware
 ├── source\
 │   ├── linux-7.3.7\                       # Upstream Linux 7.3.7 tarball + SHA-256
@@ -58,16 +68,19 @@ G:\CustomOS-Research\
 │   ├── disk\                              # Upstream dosfstools-4.2, e2fsprogs-1.47.4, util-linux-2.42.4
 │   ├── tools\                             # Upstream ncurses-6.6, nano-8.7.1 & htop-3.5.3 + SHA-256
 │   ├── dev\                               # Upstream musl 1.2.5, binutils 2.44, gcc 14.2, gmp/mpfr/mpc, make 4.4.1 + SHA-256
-│   └── python\                            # Upstream Python 3.13.2, libffi, sqlite3, bzip2, xz, expat + SHA-256
+│   ├── python\                            # Upstream Python 3.13.2, libffi, sqlite3, bzip2, xz, expat + SHA-256
+│   └── gui\                               # Upstream Wayland, seatd, libinput, Mesa, Cairo, PipeWire, wlroots, foot + SHA-256
 ├── repo\
-│   └── x86_64\                            # Deployable zpkg repository (INDEX.txt + packages/*.zpkg + SHA-256)
+│   └── x86_64\                            # Deployable zpkg repository (INDEX.txt + 35 .zpkg packages + SHA-256)
 ├── website\                               # Official os.zyreca.com website + icon + /repo/x86_64 static root
 └── artifacts\
     ├── x86_64\
     │   ├── linux-7.3.7-universal\
     │   │   ├── vmlinuz-7.3.7-universal            # Compiled Linux 7.3.7 x86_64 kernel (~15 MB)
     │   │   ├── initramfs-7.3.7-universal.cpio.gz  # Stage-1 C init + 25 early boot modules
-    │   │   ├── zyreca-os-7.3.7-x86_64-live.iso    # ZyrecaOS 0.4 Hybrid BIOS + UEFI Live ISO
+    │   │   ├── zyreca-os-7.3.7-x86_64-cli.iso     # ZyrecaOS 0.5 CLI Hybrid BIOS + UEFI Live ISO (387 MB)
+    │   │   ├── zyreca-os-7.3.7-x86_64-desktop.iso # ZyrecaOS 0.5 Wayland Desktop ISO (404 MB)
+    │   │   ├── zyreca-os-7.3.7-x86_64-live.iso    # Compatibility alias for CLI Live ISO
     │   │   ├── modules-7.3.7-universal.tar.zst    # All 6,082 stripped .ko drivers (~95 MB)
     │   │   ├── config-7.3.7-universal             # Kernel .config used for this build
     │   │   └── SHA256SUMS.txt                     # SHA-256 checksums for all build outputs
@@ -79,15 +92,16 @@ G:\CustomOS-Research\
 
 ---
 
-## Current Baseline (`x86_64` — `ZyrecaOS 0.5` / `7.3.7-universal`)
+## Current Baseline (`x86_64` — `ZyrecaOS 0.5` CLI & Wayland Desktop / `7.3.7-universal`)
 
-- **OS Identity**: `ZyrecaOS 0.5` (`os.zyreca.com`), hostname `zyreca`
+- **OS Identity & Editions**: `ZyrecaOS 0.5` (`os.zyreca.com`) shipped as separate **CLI Edition** (`zyreca-os-7.3.7-x86_64-cli.iso`, `387 MB`, tagged `v0.5-cli` on `cli`/`main`) and **Wayland Desktop Edition** (`zyreca-os-7.3.7-x86_64-desktop.iso`, `404 MB`, on branch `desktop`).
 - **Upstream Kernel Source**: Linux `7.3.7` (`3,217` built-in options, `6,082` loadable `.ko` hardware modules, `DEBUG_INFO_NONE=y`, `INSTALL_MOD_STRIP=1`)
 - **Upstream Userland Base**: Static `musl` BusyBox `1.38.0` (`407` applets), dynamic `musl 1.2.5` + `OpenSSL 3.6.5` CLI & libs, `nano` `8.7.1`, `iw` `6.17`, `wpa_supplicant` `2.12` (WPA2/WPA3), `curl` `8.23.0` + CA certs, `dropbear` `2026.94` (SSH/SCP), `dosfstools` `4.2`, `e2fsprogs` `1.47.4`, `util-linux` `2.42.4`.
-- **Signed CLI Package Ecosystem (`zpkg` — `26` `.zpkg` packages `< 25 MiB` each)**: Ed25519-signed `INDEX.txt.sig` verification (`openssl pkeyutl`), in-place OS upgrader (`zyreca-upgrade`), system monitor/summary (`zyreca-info`), `zyreca-base` + `zyreca-kernel`, native C/C++ toolchain (`gcc 14.2.0`, `g++ 14.2.0`, `binutils 2.44`, `make 4.4.1`, `musl-dev`), `Python 3.13.2`, hardware/audio (`pciutils`, `usbutils`, `alsa-utils`, `ethtool`, `rfkill`), and terminal/dev tools (`git 2.49.0` HTTPS, `tmux 3.5a`, `vim 9.1`, `bash 5.2`, `tree`, `unzip`, `rsync`, `htop`).
+- **Signed Package Ecosystem (`zpkg` — `35` `.zpkg` packages `< 25 MiB` each)**: Ed25519-signed `INDEX.txt.sig` verification (`openssl pkeyutl`), in-place OS upgrader (`zyreca-upgrade`), system summary (`zyreca-info`), `zyreca-base` + `zyreca-kernel`, native C/C++ toolchain (`gcc 14.2.0`, `g++ 14.2.0`, `binutils 2.44`, `make 4.4.1`, `musl-dev`), `Python 3.13.2`, hardware/audio (`pciutils`, `usbutils`, `alsa-utils`, `ethtool`, `rfkill`), terminal/dev tools (`git 2.49.0` HTTPS, `tmux 3.5a`, `vim 9.1`, `bash 5.2`, `tree`, `unzip`, `rsync`, `htop`), and GUI stack (`wayland-base`, `zyreca-input-seat`, `gui-drm`, `mesa-dri`, `zyreca-fonts-cairo`, `pipewire`, `wlroots`, `foot`, `zyreca-desktop`).
+- **Custom Wayland Desktop Stack**: `seatd 0.9.1` + `libudev-zero 1.0.3` + `libinput 1.27.1` + `Mesa 24.3.4` (`OpenGL ES 3.1` / `EGL` / `GBM`) + `PipeWire 1.2.7` + `wlroots 0.18.2` + `foot 1.20.2` + custom C `zyreca-wm`, `zyreca-bar`, `zyreca-dock`, `zyreca-launcher` (~**122 MB** idle desktop RAM in QEMU).
 - **Custom Init & Service Manager (`PID 1`)**: Static `musl` C two-stage init (`stage1_init`, `init`, `osctl`, `zyreca-bios-boot`, `sudo`/`doas`) with `/etc/zyreca/services.conf`, `/var/log/<svc>.log` capture, `modalias` coldplug, Netlink `uevent` hotplug with `audio`/`video`/`input`/`wheel` device permissions, `zram` compressed swap, `ntpd` clock sync, and automatic Ethernet + saved Wi-Fi DHCP.
 - **QEMU UEFI (`OVMF.fd`) & Real Hardware Verification**:
-  - Live UEFI (`OVMF.fd`) verified `ZyrecaOS 0.4`, `/dev/zram0` swap, `nano 8.7.1`, `osctl start/logs/stop sshd`, `eth0` `10.0.2.15`, NTP `date`, and clean `osctl poweroff` (`QEMU_EXIT_CODE=0`).
+  - Desktop ISO & non-root GPT UEFI disk install verified end-to-end in VirtIO-GPU QEMU (`seatd` + `zyreca-wm` + `PipeWire` + `zyreca-bar` + `zyreca-dock` + `foot` + `zyreca-launcher`).
   - Also verified end-to-end `zyreca-install` onto GPT SSD booting standalone in both UEFI and Legacy BIOS with persistent `ext4` storage.
 
 ---
@@ -97,8 +111,10 @@ G:\CustomOS-Research\
 Run from PowerShell on Windows (requires WSL2 `Ubuntu-24.04` with `qemu-system-x86` and `ovmf` installed):
 
 ```powershell
-# Boot full Hybrid Live ISO in real UEFI (OVMF.fd) graphical window
-powershell -ExecutionPolicy Bypass -File G:\CustomOS-Research\scripts\boot-qemu.ps1 -Uefi
+# Boot ZyrecaOS Desktop Edition (Wayland GUI) in UEFI VirtIO-GPU
+powershell -ExecutionPolicy Bypass -File G:\CustomOS-Research\scripts\boot-qemu.ps1 -Uefi -Desktop
+
+# Boot ZyrecaOS CLI Edition in real UEFI (OVMF.fd) graphical window
 
 # Boot Live ISO in Legacy BIOS graphical window
 powershell -ExecutionPolicy Bypass -File G:\CustomOS-Research\scripts\boot-qemu.ps1 -Graphical

@@ -1,0 +1,70 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+UID_NUM=$(id -u)
+USER_NAME=$(id -un 2>/dev/null || echo user)
+
+if [ -z "${HOME:-}" ] || [ ! -d "$HOME" ]; then
+  export HOME="/home/$USER_NAME"
+  [ -d "$HOME" ] || export HOME="/tmp"
+fi
+
+# Per-user Wayland runtime socket directory (strict 0700 required by Wayland)
+export XDG_RUNTIME_DIR="/run/user/$UID_NUM"
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+  if [ "$UID_NUM" = "0" ]; then
+    mkdir -p "$XDG_RUNTIME_DIR"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo mkdir -p "$XDG_RUNTIME_DIR"
+    sudo chown "$UID_NUM:$(id -g)" "$XDG_RUNTIME_DIR"
+  else
+    export XDG_RUNTIME_DIR="/tmp/zyreca-run-$UID_NUM"
+    mkdir -p "$XDG_RUNTIME_DIR"
+  fi
+fi
+chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+# Ensure seatd is running for safe non-root DRM/input access
+if [ ! -S /run/seatd.sock ] && command -v seatd >/dev/null 2>&1; then
+  if [ "$UID_NUM" = "0" ]; then
+    seatd -g video -u root >/var/log/seatd.log 2>&1 &
+    sleep 0.4
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo osctl start seatd >/dev/null 2>&1 || sudo sh -c 'seatd -g video >/var/log/seatd.log 2>&1 &'
+    sleep 0.4
+  fi
+fi
+
+export LIBSEAT_BACKEND="${LIBSEAT_BACKEND:-seatd}"
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=ZyrecaOS
+export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XKB_CONFIG_ROOT="${XKB_CONFIG_ROOT:-/usr/share/X11/xkb}"
+export XKB_DEFAULT_RULES="${XKB_DEFAULT_RULES:-evdev}"
+export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT:-us}"
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM=wayland
+export SDL_VIDEODRIVER=wayland
+export TERM="${TERM:-xterm-256color}"
+
+# Auto-select hardware GLES2 if a DRI render/card supports EGL, otherwise clean pixman CPU renderer
+if [ -z "${WLR_RENDERER:-}" ]; then
+  if grep -qiE 'bochs|simpledrm' /sys/class/drm/card*/device/uevent 2>/dev/null; then
+    export WLR_RENDERER=pixman
+  fi
+fi
+
+# Start PipeWire audio daemon in user session if installed
+PW_PID=""
+if command -v pipewire >/dev/null 2>&1; then
+  pipewire >"$XDG_RUNTIME_DIR/pipewire.log" 2>&1 &
+  PW_PID=$!
+fi
+
+cleanup() {
+  [ -n "$PW_PID" ] && kill "$PW_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+exec zyreca-wm "$@" >"$XDG_RUNTIME_DIR/zyreca-wm.log" 2>&1

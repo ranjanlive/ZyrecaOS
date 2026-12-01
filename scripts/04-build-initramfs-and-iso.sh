@@ -11,7 +11,13 @@ ROOTFS="$WORK/initramfs_root"
 SQ_ROOT="$WORK/squashfs_root"
 ISO_DIR="$WORK/iso_root"
 KVER="7.3.7-universal"
-ISO_NAME="zyreca-os-7.3.7-x86_64-live.iso"
+EDITION="${EDITION:-cli}"
+REPO_DIR="${REPO_DIR:-/mnt/g/CustomOS-Research/repo/x86_64}"
+if [ "$EDITION" = "desktop" ]; then
+  ISO_NAME="zyreca-os-7.3.7-x86_64-desktop.iso"
+else
+  ISO_NAME="zyreca-os-7.3.7-x86_64-cli.iso"
+fi
 
 if [ ! -x "$BUSYBOX_BIN" ]; then
   echo "Building Zyreca OS static BusyBox first..."
@@ -184,12 +190,22 @@ if [ -f /mnt/g/CustomOS-Research/src/zpkg/zyreca-repo.pub ]; then
   chmod 644 "$SQ_ROOT/etc/zpkg/zyreca-repo.pub"
 fi
 
-cat << 'EOF' > "$SQ_ROOT/etc/zyreca/services.conf"
+if [ "$EDITION" = "desktop" ]; then
+  cat << 'EOF' > "$SQ_ROOT/etc/zyreca/services.conf"
+# ZyrecaOS Desktop Service Configuration (os.zyreca.com)
+# Format: name|enabled(0/1)|respawn(0/1)|tty(- or /dev/ttyX)|command
+tty1-sh|1|1|/dev/tty1|/bin/sh -l
+seatd|1|1|-|/usr/bin/seatd -g video -u root
+sshd|0|1|-|/usr/sbin/dropbear -F -E -R
+EOF
+else
+  cat << 'EOF' > "$SQ_ROOT/etc/zyreca/services.conf"
 # ZyrecaOS Service Configuration (os.zyreca.com)
 # Format: name|enabled(0/1)|respawn(0/1)|tty(- or /dev/ttyX)|command
 tty1-sh|1|1|/dev/tty1|/bin/sh
 sshd|0|1|-|/usr/sbin/dropbear -F -E -R
 EOF
+fi
 
 echo "Generating standalone UEFI & Legacy BIOS GRUB payloads for zyreca-install..."
 cat << 'EOF' > "$WORK/early_disk.cfg"
@@ -208,7 +224,17 @@ grub-mkimage -O i386-pc -c "$WORK/early_disk.cfg" -p /boot/grub \
 cp /usr/lib/grub/i386-pc/boot.img "$SQ_ROOT/usr/share/zyreca-boot/boot.img"
 
 echo "zyreca" > "$SQ_ROOT/etc/hostname"
-cat << 'EOF' > "$SQ_ROOT/etc/os-release"
+if [ "$EDITION" = "desktop" ]; then
+  cat << 'EOF' > "$SQ_ROOT/etc/os-release"
+NAME="ZyrecaOS"
+VERSION="0.5 Desktop (Linux 7.3.7-universal)"
+VERSION_ID="0.5"
+ID=zyreca
+HOME_URL="https://os.zyreca.com"
+PRETTY_NAME="ZyrecaOS 0.5 Desktop (os.zyreca.com) - Linux 7.3.7-universal"
+EOF
+else
+  cat << 'EOF' > "$SQ_ROOT/etc/os-release"
 NAME="ZyrecaOS"
 VERSION="0.5 (Linux 7.3.7-universal)"
 VERSION_ID="0.5"
@@ -216,6 +242,7 @@ ID=zyreca
 HOME_URL="https://os.zyreca.com"
 PRETTY_NAME="ZyrecaOS 0.5 (os.zyreca.com) - Linux 7.3.7-universal"
 EOF
+fi
 cat << 'EOF' > "$SQ_ROOT/etc/passwd"
 root:x:0:0:root:/root:/bin/sh
 nobody:x:65534:65534:nobody:/:/bin/false
@@ -307,7 +334,19 @@ export EDITOR="${EDITOR:-nano}"
 export PAGER="${PAGER:-less}"
 export ENV=/etc/zyreca/shinit.sh
 case "$-" in
-  *i*) [ -r /etc/zyreca/shinit.sh ] && . /etc/zyreca/shinit.sh ;;
+  *i*)
+    [ -r /etc/zyreca/shinit.sh ] && . /etc/zyreca/shinit.sh
+    if [ -x /usr/bin/zyreca-wm ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$(tty 2>/dev/null || true)" = "/dev/tty1" ] && [ ! -f /tmp/.zyreca_gui_started ]; then
+      touch /tmp/.zyreca_gui_started
+      _w=0
+      while [ ! -S /run/seatd.sock ] && [ "$_w" -lt 40 ]; do
+        sleep 0.1
+        _w=$((_w + 1))
+      done
+      unset _w
+      zyreca-session || echo "Desktop exited. Run 'startgui' to launch again."
+    fi
+    ;;
 esac
 EOF
 
@@ -388,6 +427,33 @@ echo "Copying full universal module tree into Stage-2 SquashFS..."
 cp -a "$MODSRC"/. "$SQ_ROOT/lib/modules/$KVER/"
 rm -f "$SQ_ROOT/lib/modules/$KVER/build" "$SQ_ROOT/lib/modules/$KVER/source"
 depmod -b "$SQ_ROOT" "$KVER" 2>/dev/null || true
+
+if [ "$EDITION" = "desktop" ]; then
+  echo "=== 2b. Installing ZyrecaOS Desktop GUI stack (Wayland + Mesa + wlroots + PipeWire + zyreca-wm + foot) ==="
+  mkdir -p "$SQ_ROOT/run/user"
+  for pkg in musl-libc wayland-base zyreca-input-seat gui-drm mesa-dri zyreca-fonts-cairo alsa-utils pipewire wlroots foot htop zyreca-desktop; do
+    zpkg_file=$(ls "$REPO_DIR/packages/${pkg}-"*-x86_64.zpkg 2>/dev/null | head -n 1 || true)
+    [ -f "$zpkg_file" ] || { echo "ERROR: Missing desktop package '${pkg}' in $REPO_DIR/packages!"; exit 1; }
+    echo "  + Embedding $(basename "$zpkg_file") into Desktop rootfs..."
+    unxz -dc "$zpkg_file" | tar -tf - | sed 's|^\./||' | grep -vE '^(PKGINFO)?$' | grep -v '/$' > "$SQ_ROOT/var/lib/zpkg/installed/${pkg}.files" || true
+    unxz -dc "$zpkg_file" | tar -xf - -C "$SQ_ROOT"
+    if [ -f "$SQ_ROOT/PKGINFO" ]; then
+      grep -v '^arch=' "$SQ_ROOT/PKGINFO" > "$SQ_ROOT/var/lib/zpkg/installed/${pkg}.info"
+      rm -f "$SQ_ROOT/PKGINFO"
+    fi
+  done
+  if [ -f "$SQ_ROOT/etc/fonts/fonts.conf" ] && ! grep -q '/usr/share/fonts/TTF' "$SQ_ROOT/etc/fonts/fonts.conf"; then
+    mkdir -p "$SQ_ROOT/etc/fonts/conf.d"
+    cat > "$SQ_ROOT/etc/fonts/conf.d/09-zyreca-fonts.conf" << 'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <dir>/usr/share/fonts/TTF</dir>
+</fontconfig>
+EOF
+  fi
+fi
 
 mkdir -p "$ISO_DIR/boot/grub" "$ISO_DIR/live"
 mksquashfs "$SQ_ROOT" "$ISO_DIR/live/filesystem.squashfs" -all-root -comp zstd -Xcompression-level 9 -noappend -quiet
@@ -483,6 +549,7 @@ menuentry "ZyrecaOS (Verbose / Debug)" {
 EOF
 
 grub-mkrescue -o "$OUT/$ISO_NAME" "$ISO_DIR"
+[ "$EDITION" = "cli" ] && cp -f "$OUT/$ISO_NAME" "$OUT/zyreca-os-7.3.7-x86_64-live.iso"
 cp "$WORK/build/arch/x86/boot/bzImage" "$OUT/vmlinuz-$KVER"
 cp "$WORK/initramfs.cpio.gz" "$OUT/initramfs-$KVER.cpio.gz"
 cp "$WORK/build/.config" "$OUT/config-$KVER"

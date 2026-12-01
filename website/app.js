@@ -62,12 +62,12 @@ const FALLBACK_PACKAGES = [
   },
   {
     name: "zyreca-tools",
-    version: "0.4.1",
-    bytes: 22060,
-    sha256: "b7d0655e25abba94d845454639cc4bacecd01650c5cce1afaeaac4fb52d752da",
+    version: "0.5.0",
+    bytes: 68960,
+    sha256: "11cb657bbb702ee7f1b6ba01bb7a6620d7cc4e9a46013555aa8490537e4f11df",
     depends: "",
-    desc: "ZyrecaOS CLI tools & OTA utility updates",
-    filename: "zyreca-tools-0.4.1-x86_64.zpkg"
+    desc: "ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo",
+    filename: "zyreca-tools-0.5.0-x86_64.zpkg"
   },
   {
     name: "zyreca-fw-amdgpu",

@@ -283,8 +283,11 @@ cat << 'EOF' > /mnt/install/etc/zyreca/services.conf
 # ZyrecaOS Service Configuration (os.zyreca.com)
 # Format: name|enabled(0/1)|respawn(0/1)|tty(- or /dev/ttyX)|command
 tty1-sh|1|1|/dev/tty1|/sbin/getty -L 38400 tty1 linux
-sshd|0|1|-|/usr/sbin/dropbear -F -E -R
 EOF
+if [ -x /mnt/install/usr/bin/seatd ] || [ -x /mnt/install/usr/sbin/seatd ]; then
+  echo "seatd|1|1|-|/usr/bin/seatd -g video -u root" >> /mnt/install/etc/zyreca/services.conf
+fi
+echo "sshd|0|1|-|/usr/sbin/dropbear -F -E -R" >> /mnt/install/etc/zyreca/services.conf
 
 if [ -f /etc/wpa_supplicant.conf ]; then
   cp /etc/wpa_supplicant.conf /mnt/install/etc/wpa_supplicant.conf
