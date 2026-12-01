@@ -4,6 +4,14 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 
 DISK=""
 NEW_HOST="zyreca"
+ROOT_PASS=""
+ROOT_PASS_SET=0
+ADMIN_USER=""
+ADMIN_FULLNAME=""
+ADMIN_PASS=""
+ADMIN_PASS_SET=0
+ADMIN_SUDO=1
+NO_USER=0
 AUTO_YES=0
 
 usage() {
@@ -12,19 +20,46 @@ ZyrecaOS System Installer (os.zyreca.com)
 Installs ZyrecaOS onto an internal SSD/HDD/NVMe with GPT + UEFI + Legacy BIOS boot.
 
 Usage:
-  zyreca-install [--disk /dev/sdX] [--hostname name] [--yes]
+  zyreca-install [--disk /dev/sdX] [--hostname name] [account options] [--yes]
 
 Options:
-  --disk <dev>       Target disk (e.g. /dev/sda, /dev/nvme0n1, /dev/vda)
-  --hostname <name>  Hostname for the installed OS (default: zyreca)
-  --yes              Skip interactive confirmation prompt
+  --disk <dev>          Target disk (e.g. /dev/sda, /dev/nvme0n1, /dev/vda)
+  --hostname <name>     Hostname for installed OS (default: zyreca)
+  --root-pass <pw>      Set root password (omit or use --root-nopass for blank)
+  --root-nopass         Leave root password blank (no password)
+  --user <name>         Create user account (with sudo unless --no-admin)
+  --fullname <name>     Full name / GECOS for created user
+  --user-pass <pw>      Password for created user (omit or --user-nopass for blank)
+  --user-nopass         Leave created user password blank (no password)
+  --no-admin            Create user as standard non-sudo account
+  --no-user             Skip creating an extra user (root only)
+  --yes                 Skip interactive prompts / confirmation
 EOF
+}
+
+read_secret() {
+  prompt="$1"
+  outvar="$2"
+  printf "%s" "$prompt" >&2
+  stty -echo 2>/dev/null || true
+  IFS= read -r val || val=""
+  stty echo 2>/dev/null || true
+  printf "\n" >&2
+  eval "$outvar=\$val"
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --disk) DISK="${2:-}"; shift 2 ;;
     --hostname) NEW_HOST="${2:-zyreca}"; shift 2 ;;
+    --root-pass) ROOT_PASS="${2:-}"; ROOT_PASS_SET=1; shift 2 ;;
+    --root-nopass) ROOT_PASS=""; ROOT_PASS_SET=1; shift ;;
+    --user) ADMIN_USER="${2:-}"; shift 2 ;;
+    --fullname) ADMIN_FULLNAME="${2:-}"; shift 2 ;;
+    --user-pass) ADMIN_PASS="${2:-}"; ADMIN_PASS_SET=1; shift 2 ;;
+    --user-nopass) ADMIN_PASS=""; ADMIN_PASS_SET=1; shift ;;
+    --no-admin) ADMIN_SUDO=0; shift ;;
+    --no-user) NO_USER=1; shift ;;
     --yes|-y) AUTO_YES=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1"; usage; exit 1 ;;
@@ -51,7 +86,7 @@ if [ -z "$DISK" ]; then
   lsblk -d -o NAME,SIZE,TRAN,MODEL | sed 's/^/  /'
   echo ""
   printf "Enter target disk device path (e.g. /dev/sda or /dev/nvme0n1): "
-  read -r DISK
+  IFS= read -r DISK
 fi
 
 [ -b "$DISK" ] || { echo "Error: '$DISK' is not a valid block device."; exit 1; }
@@ -71,19 +106,75 @@ if [ -n "$ROOT_SRC" ] && echo "$ROOT_SRC" | grep -q "^$DISK"; then
   exit 1
 fi
 
+if [ "$AUTO_YES" != "1" ]; then
+  echo ""
+  echo "--- System Identity & Accounts Setup ---"
+  printf "1. Hostname [%s]: " "$NEW_HOST"
+  IFS= read -r h_in
+  [ -n "$h_in" ] && NEW_HOST="$h_in"
+
+  if [ "$ROOT_PASS_SET" = "0" ]; then
+    read_secret "2. 'root' superuser password (optional, press Enter for NO password): " ROOT_PASS
+    if [ -n "$ROOT_PASS" ]; then
+      read_secret "   Confirm 'root' password: " r_pw2
+      [ "$ROOT_PASS" = "$r_pw2" ] || { echo "Error: root passwords did not match."; exit 1; }
+    fi
+    ROOT_PASS_SET=1
+  fi
+
+  if [ "$NO_USER" = "0" ] && [ -z "$ADMIN_USER" ]; then
+    printf "3. Create a primary user account? [Y/n]: "
+    IFS= read -r mk_u
+    case "$mk_u" in
+      n|N|no|NO) NO_USER=1 ;;
+      *)
+        while :; do
+          printf "   Username (lowercase, e.g. ranjan): "
+          IFS= read -r ADMIN_USER
+          if printf '%s' "$ADMIN_USER" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$' && [ "$ADMIN_USER" != "root" ]; then
+            break
+          fi
+          echo "   Invalid username (cannot be 'root'; use lowercase letters/digits/-/_)."
+        done
+        printf "   Full name (optional): "
+        IFS= read -r ADMIN_FULLNAME
+        printf "   Make '%s' an Admin / Superuser (sudo enabled)? [Y/n]: " "$ADMIN_USER"
+        IFS= read -r mk_adm
+        case "$mk_adm" in
+          n|N|no|NO) ADMIN_SUDO=0 ;;
+          *) ADMIN_SUDO=1 ;;
+        esac
+        if [ "$ADMIN_PASS_SET" = "0" ]; then
+          read_secret "   Password for '$ADMIN_USER' (optional, press Enter for NO password): " ADMIN_PASS
+          if [ -n "$ADMIN_PASS" ]; then
+            read_secret "   Confirm password for '$ADMIN_USER': " u_pw2
+            [ "$ADMIN_PASS" = "$u_pw2" ] || { echo "Error: user passwords did not match."; exit 1; }
+          fi
+          ADMIN_PASS_SET=1
+        fi
+        ;;
+    esac
+  fi
+fi
+
 echo ""
 echo "Target disk summary:"
 lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MODEL "$DISK" || true
 echo ""
-echo "Planned GPT layout on $DISK:"
-echo "  1. 1 MiB    BIOS Boot partition (Legacy BIOS GRUB)"
-echo "  2. 256 MiB  EFI System partition (FAT32 -> /boot/efi)"
-echo "  3. Rest     ZyrecaOS Root filesystem (ext4 -> /)"
+echo "Install summary:"
+echo "  Disk:          $DISK (1M BIOS Boot + 256M FAT32 EFI + ext4 Root)"
+echo "  Hostname:      $NEW_HOST"
+echo "  root password: $( [ -n "$ROOT_PASS" ] && echo 'set' || echo 'none (blank)' )"
+if [ -n "$ADMIN_USER" ] && [ "$NO_USER" = "0" ]; then
+  echo "  User account:  $ADMIN_USER (sudo=$( [ "$ADMIN_SUDO" = "1" ] && echo yes || echo no ), password=$( [ -n "$ADMIN_PASS" ] && echo 'set' || echo 'none (blank)' ))"
+else
+  echo "  User account:  (root only)"
+fi
 echo ""
 
 if [ "$AUTO_YES" != "1" ]; then
   printf "WARNING: ALL DATA on %s will be ERASED! Type INSTALL to proceed: " "$DISK"
-  read -r confirm
+  IFS= read -r confirm
   [ "$confirm" = "INSTALL" ] || { echo "Installation aborted."; exit 0; }
 fi
 
@@ -124,7 +215,7 @@ ROOT_UUID=$(blkid -s UUID -o value "$P3")
 echo "  EFI  UUID ($P2): $EFI_UUID"
 echo "  Root UUID ($P3): $ROOT_UUID"
 
-echo "=== 4/6 Installing ZyrecaOS root filesystem & kernel ==="
+echo "=== 4/6 Installing ZyrecaOS root filesystem, users & kernel ==="
 mkdir -p /mnt/install
 mount -t ext4 "$P3" /mnt/install
 mkdir -p /mnt/install/boot/efi /mnt/install/boot/grub
@@ -135,15 +226,17 @@ if [ -d /mnt/sq/bin ] && [ -x /mnt/sq/sbin/init ]; then
   cp -a /mnt/sq/. /mnt/install/
 else
   echo "  Copying live root tree..."
-  for d in bin sbin lib usr etc root var; do
+  for d in bin sbin lib usr etc home root var; do
     [ -e "/$d" ] && cp -a "/$d" /mnt/install/
   done
 fi
 
-for d in proc sys dev run tmp mnt root boot/grub boot/efi; do
+for d in proc sys dev run tmp mnt home root boot/grub boot/efi; do
   mkdir -p "/mnt/install/$d"
 done
 chmod 1777 /mnt/install/tmp
+chmod 755 /mnt/install/home
+chmod 700 /mnt/install/root
 
 if [ -f /mnt/iso/boot/vmlinuz-7.3.7-universal ] && [ -f /mnt/iso/boot/initramfs.cpio.gz ]; then
   cp /mnt/iso/boot/vmlinuz-7.3.7-universal /mnt/install/boot/
@@ -162,6 +255,37 @@ cat << EOF > /mnt/install/etc/hosts
 127.0.0.1 localhost $NEW_HOST
 ::1       localhost $NEW_HOST
 EOF
+
+# Configure root & optional user account inside target disk
+mount -o bind /dev /mnt/install/dev
+if [ -n "$ROOT_PASS" ]; then
+  chroot /mnt/install /bin/zyreca-user passwd root --password "$ROOT_PASS"
+else
+  chroot /mnt/install /bin/zyreca-user passwd root --nopass
+fi
+
+if [ -n "$ADMIN_USER" ] && [ "$NO_USER" = "0" ]; then
+  if [ "$ADMIN_SUDO" = "1" ]; then
+    adm_flag="--admin"
+  else
+    adm_flag="--no-admin"
+  fi
+  if [ -n "$ADMIN_PASS" ]; then
+    chroot /mnt/install /bin/zyreca-user add "$ADMIN_USER" --fullname "${ADMIN_FULLNAME:-$ADMIN_USER}" $adm_flag --password "$ADMIN_PASS"
+  else
+    chroot /mnt/install /bin/zyreca-user add "$ADMIN_USER" --fullname "${ADMIN_FULLNAME:-$ADMIN_USER}" $adm_flag --nopass
+  fi
+fi
+umount /mnt/install/dev
+
+# Switch installed TTY to proper login prompt (supports blank or hashed passwords)
+cat << 'EOF' > /mnt/install/etc/zyreca/services.conf
+# ZyrecaOS Service Configuration (os.zyreca.com)
+# Format: name|enabled(0/1)|respawn(0/1)|tty(- or /dev/ttyX)|command
+tty1-sh|1|1|/dev/tty1|/sbin/getty -L 38400 tty1 linux
+sshd|0|1|-|/usr/sbin/dropbear -F -E -R
+EOF
+
 if [ -f /etc/wpa_supplicant.conf ]; then
   cp /etc/wpa_supplicant.conf /mnt/install/etc/wpa_supplicant.conf
   chmod 600 /mnt/install/etc/wpa_supplicant.conf
@@ -213,5 +337,7 @@ echo ""
 echo "================================================================"
 echo "  ZyrecaOS installed cleanly onto $DISK!"
 echo "  Root UUID: $ROOT_UUID  |  EFI UUID: $EFI_UUID"
+echo "  Accounts:  root + ${ADMIN_USER:-'(root only)'}"
+echo "  Manage users anytime with: zyreca-user (or sudo zyreca-user)"
 echo "  Remove your USB drive and run 'osctl reboot' to boot!"
 echo "================================================================"

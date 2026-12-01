@@ -288,7 +288,11 @@ static void load_services_config(void) {
         add_or_update_service("tty1-sh", "/dev/tty1", "/bin/sh", 1, 1, 0);
     }
     if (!find_service("ttyS0-sh") && cmdline_has("console=ttyS0") && access("/dev/ttyS0", R_OK | W_OK) == 0) {
-        add_or_update_service("ttyS0-sh", "/dev/ttyS0", "/bin/sh", 1, 1, 0);
+        Service *tty1 = find_service("tty1-sh");
+        int use_getty = (!cmdline_has("autotest=1") && tty1 && strstr(tty1->cmd_line, "getty") != NULL);
+        add_or_update_service("ttyS0-sh", "/dev/ttyS0",
+                              use_getty ? "/sbin/getty -L 115200 ttyS0 vt100" : "/bin/sh",
+                              1, 1, 0);
     }
     if (num_services == 0) {
         add_or_update_service("console-sh", "/dev/console", "/bin/sh", 1, 1, 0);
@@ -752,6 +756,8 @@ int main(int argc, char **argv) {
     ensure_mount("tmpfs", "/dev/shm", "tmpfs", MS_NOSUID | MS_NODEV, NULL);
     ensure_mount("tmpfs", "/run", "tmpfs", MS_NOSUID | MS_NODEV, "mode=0755");
     ensure_mount("tmpfs", "/tmp", "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777");
+    chmod("/tmp", 01777);
+    mkdir_p("/home", 0755);
     mkdir_p("/root", 0700);
     mkdir_p("/var/log", 0755);
 

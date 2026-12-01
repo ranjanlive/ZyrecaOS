@@ -19,13 +19,15 @@ G:\CustomOS-Research\
 │   │   ├── init.c                         # Stage-2 C PID 1 service manager (/etc/zyreca/services.conf, uevent, logs)
 │   │   ├── osctl.c                        # CLI control client (status, start/stop/restart/logs, coldplug, poweroff)
 │   │   ├── zyreca_bios_boot.c             # Legacy BIOS MBR + GPT core.img bootloader installer
+│   │   ├── zyreca_sudo.c                  # Static musl setuid privilege runner (/bin/sudo + /bin/doas)
 │   │   ├── ipc.h                          # Unix socket IPC & ZyrecaOS branding constants
 │   │   └── Makefile                       # Compiles stripped static musl binaries
 │   └── tools\
 │       ├── zyreca-net                     # Auto Ethernet + saved Wi-Fi (/etc/wpa_supplicant.conf) DHCP bring-up
 │       ├── zyreca-wifi                    # Wi-Fi scan/connect/saved/forget CLI (iw + wpa_supplicant + udhcpc)
 │       ├── zyreca-part                    # Interactive & CLI Partition/Disk Manager (fdisk/sfdisk/wipefs/mkfs)
-│       ├── zyreca-install                 # Guided & CLI System Installer (GPT + UEFI + Legacy BIOS + ext4)
+│       ├── zyreca-install                 # Guided & CLI System Installer (GPT + UEFI + BIOS + user/root setup)
+│       ├── zyreca-user                    # Multi-user & superuser (wheel/sudo, optional blank password) manager
 │       ├── zyreca-power                   # Battery, thermal, backlight brightness, CPU governor & zram manager
 │       └── zpkg                           # HTTPS .zpkg package manager (/etc/zpkg/repo.conf -> os.zyreca.com)
 ├── scripts\

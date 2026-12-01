@@ -1,0 +1,270 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+usage() {
+  cat << 'EOF'
+zyreca-user - ZyrecaOS Multi-User & Superuser Manager (os.zyreca.com)
+Usage:
+  zyreca-user add [user] [--fullname "Name"] [--admin | --no-admin] [--nopass | --password PW]
+  zyreca-user passwd <user> [--nopass | --password PW]
+  zyreca-user admin <user> on|off
+  zyreca-user del <user> [--remove-home]
+  zyreca-user list
+
+Notes:
+  * Passwords are OPTIONAL: leave blank (press Enter) or pass --nopass for passwordless login & sudo.
+  * Admin users are placed in groups: wheel, users, video, audio, input.
+EOF
+}
+
+require_root() {
+  if [ "$(id -u)" != "0" ]; then
+    echo "Permission denied: run as root or via 'sudo zyreca-user ...'"
+    exit 1
+  fi
+}
+
+read_secret() {
+  prompt="$1"
+  outvar="$2"
+  printf "%s" "$prompt" >&2
+  stty -echo 2>/dev/null || true
+  IFS= read -r val || val=""
+  stty echo 2>/dev/null || true
+  printf "\n" >&2
+  eval "$outvar=\$val"
+}
+
+validate_username() {
+  u="$1"
+  printf '%s' "$u" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$' || {
+    echo "Invalid username '$u' (use lowercase letters, digits, '-' or '_')."
+    exit 1
+  }
+  [ "$u" != "root" ] || {
+    echo "Use 'zyreca-user passwd root' to update the root account."
+    exit 1
+  }
+}
+
+add_to_group_if_exists() {
+  u="$1"
+  g="$2"
+  if grep -q "^${g}:" /etc/group 2>/dev/null; then
+    adduser "$u" "$g" >/dev/null 2>&1 || true
+  fi
+}
+
+remove_from_group() {
+  u="$1"
+  g="$2"
+  [ -f /etc/group ] || return 0
+  awk -F':' -v grp="$g" -v usr="$u" 'BEGIN{OFS=":"}
+    $1 == grp {
+      n = split($4, a, ",")
+      out = ""
+      for (i = 1; i <= n; i++) {
+        if (a[i] != "" && a[i] != usr) {
+          out = (out == "" ? a[i] : out "," a[i])
+        }
+      }
+      $4 = out
+    }
+    { print }
+  ' /etc/group > /etc/group.tmp.$$
+  mv /etc/group.tmp.$$ /etc/group
+}
+
+set_user_password() {
+  u="$1"
+  pw="$2"
+  if [ -z "$pw" ]; then
+    passwd -d "$u" >/dev/null 2>&1
+    echo "  Password for '$u': NONE (blank / passwordless enabled)"
+  else
+    printf '%s:%s\n' "$u" "$pw" | chpasswd -c sha512 >/dev/null 2>&1
+    echo "  Password for '$u': SET (SHA-512 encrypted)"
+  fi
+}
+
+cmd_add() {
+  require_root
+  user=""
+  fullname=""
+  is_admin=""
+  pass_mode=""
+  pw=""
+
+  if [ "$#" -gt 0 ]; then
+    case "$1" in
+      -*) ;;
+      *) user="$1"; shift ;;
+    esac
+  fi
+
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --fullname) fullname="${2:-}"; shift 2 ;;
+      --admin) is_admin="1"; shift ;;
+      --no-admin) is_admin="0"; shift ;;
+      --nopass) pass_mode="nopass"; shift ;;
+      --password) pass_mode="set"; pw="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1"; exit 1 ;;
+    esac
+  done
+
+  if [ -z "$user" ]; then
+    printf "Username (lowercase, e.g. ranjan): "
+    IFS= read -r user
+  fi
+  validate_username "$user"
+
+  if grep -q "^${user}:" /etc/passwd 2>/dev/null; then
+    echo "User '$user' already exists."
+    exit 1
+  fi
+
+  if [ -z "$fullname" ] && [ -z "$pass_mode" ]; then
+    printf "Full name (optional, press Enter to skip): "
+    IFS= read -r fullname
+  fi
+
+  if [ -z "$is_admin" ]; then
+    if [ -n "$pass_mode" ]; then
+      is_admin="0"
+    else
+      printf "Grant superuser (sudo via wheel group) privileges? [Y/n]: "
+      IFS= read -r ans
+      case "$ans" in
+        n|N|no|NO) is_admin="0" ;;
+        *) is_admin="1" ;;
+      esac
+    fi
+  fi
+
+  if [ -z "$pass_mode" ]; then
+    read_secret "Password for '$user' (press Enter for NO password): " pw
+    if [ -n "$pw" ]; then
+      read_secret "Confirm password for '$user': " pw2
+      [ "$pw" = "$pw2" ] || { echo "Passwords do not match."; exit 1; }
+    fi
+  fi
+
+  mkdir -p /home
+  adduser -D -h "/home/$user" -g "${fullname:-$user}" -s /bin/sh "$user" >/dev/null
+  add_to_group_if_exists "$user" users
+  if [ "$is_admin" = "1" ]; then
+    for g in wheel video audio input; do
+      add_to_group_if_exists "$user" "$g"
+    done
+  fi
+
+  chown -R "$user:$user" "/home/$user" 2>/dev/null || chown -R "$user" "/home/$user"
+  chmod 750 "/home/$user"
+
+  set_user_password "$user" "$pw"
+  echo "Created user '$user' (home=/home/$user, sudo=$( [ "$is_admin" = "1" ] && echo yes || echo no ))."
+}
+
+cmd_passwd() {
+  require_root
+  user="${1:-}"
+  [ -n "$user" ] || { echo "Usage: zyreca-user passwd <user> [--nopass | --password PW]"; exit 1; }
+  shift
+  grep -q "^${user}:" /etc/passwd 2>/dev/null || { echo "User '$user' not found."; exit 1; }
+
+  pass_mode=""
+  pw=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --nopass) pass_mode="nopass"; pw=""; shift ;;
+      --password) pass_mode="set"; pw="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1"; exit 1 ;;
+    esac
+  done
+
+  if [ -z "$pass_mode" ]; then
+    read_secret "New password for '$user' (press Enter to leave BLANK / no password): " pw
+    if [ -n "$pw" ]; then
+      read_secret "Confirm new password for '$user': " pw2
+      [ "$pw" = "$pw2" ] || { echo "Passwords do not match."; exit 1; }
+    fi
+  fi
+  set_user_password "$user" "$pw"
+}
+
+cmd_admin() {
+  require_root
+  user="${1:-}"
+  mode="${2:-}"
+  [ -n "$user" ] && [ -n "$mode" ] || { echo "Usage: zyreca-user admin <user> on|off"; exit 1; }
+  grep -q "^${user}:" /etc/passwd 2>/dev/null || { echo "User '$user' not found."; exit 1; }
+  [ "$user" != "root" ] || { echo "root is always uid 0."; exit 1; }
+
+  case "$mode" in
+    on|yes|1)
+      for g in wheel video audio input; do
+        add_to_group_if_exists "$user" "$g"
+      done
+      echo "Granted superuser (sudo/wheel) privileges to '$user'."
+      ;;
+    off|no|0)
+      remove_from_group "$user" wheel
+      echo "Removed '$user' from wheel (sudo revoked)."
+      ;;
+    *) echo "Specify 'on' or 'off'."; exit 1 ;;
+  esac
+}
+
+cmd_del() {
+  require_root
+  user="${1:-}"
+  [ -n "$user" ] || { echo "Usage: zyreca-user del <user> [--remove-home]"; exit 1; }
+  [ "$user" != "root" ] || { echo "Cannot delete root."; exit 1; }
+  rm_home=0
+  [ "${2:-}" = "--remove-home" ] && rm_home=1
+
+  deluser "$user" >/dev/null
+  if [ "$rm_home" = "1" ] && [ -d "/home/$user" ]; then
+    rm -rf "/home/$user"
+  fi
+  echo "Removed user '$user'."
+}
+
+cmd_list() {
+  printf "%-14s %-6s %-16s %-8s %s\n" "USER" "UID" "HOME" "SUDO" "PASSWORD"
+  awk -F':' '($3 == 0 || $3 >= 1000) && $1 != "nobody" { print $1 "|" $3 "|" $6 }' /etc/passwd | \
+  while IFS='|' read -r u uid home; do
+    is_sudo="no"
+    if [ "$uid" = "0" ] || grep -qE "^wheel:[^:]*:[^:]*:([^:]*,)?${u}(,|$)" /etc/group 2>/dev/null; then
+      is_sudo="yes"
+    fi
+    pw_state="unknown"
+    if [ -r /etc/shadow ]; then
+      sh_hash=$(awk -F':' -v u="$u" '$1 == u { print $2; exit }' /etc/shadow)
+      case "$sh_hash" in
+        "") pw_state="none (blank)" ;;
+        '!'|'*'|'!'*|'*'*) pw_state="locked" ;;
+        *) pw_state="set" ;;
+      esac
+    else
+      pw_state="(needs root)"
+    fi
+    printf "%-14s %-6s %-16s %-8s %s\n" "$u" "$uid" "$home" "$is_sudo" "$pw_state"
+  done
+}
+
+cmd="${1:-}"
+[ -n "$cmd" ] || { usage; exit 1; }
+shift
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  passwd) cmd_passwd "$@" ;;
+  admin) cmd_admin "$@" ;;
+  del) cmd_del "$@" ;;
+  list) cmd_list ;;
+  -h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

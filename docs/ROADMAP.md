@@ -15,7 +15,8 @@
 - [x] Build static disk & partition suite (`fdisk`, `sfdisk`, `partx`, `wipefs`, `blkid`, `lsblk`, `mkfs.ext4`/`e2fsck`/`resize2fs`, `mkfs.fat`/`fsck.fat`) + **`zyreca-part`** & **`zyreca-install`** (GPT + UEFI + Legacy BIOS + persistent `ext4` root boot + saved Wi-Fi carryover)
 - [x] Upgrade C `PID 1` service supervisor (`/etc/zyreca/services.conf`, `/var/log/`, `osctl start/stop/restart/logs/reload`, `dropbear` SSH service, `ntpd`, `zram`, `zyreca-power`, `nano`, saved Wi-Fi auto-connect)
 - [x] Add `zpkg` HTTPS package updater (`https://os.zyreca.com/repo/x86_64`), `.zpkg` builder (`scripts/build-zpkg.sh`), and starter repo (`htop`, `zyreca-tools`, `zyreca-fw-amdgpu`)
-- [ ] Add `PipeWire` audio, `Mesa`, and lightweight Wayland compositor (`labwc` / `sway` or custom Rust `smithay`)
+- [x] Multi-user accounts, optional blank/hashed passwords (`/etc/shadow`), static C `sudo`/`doas`, `zyreca-user`, and step-by-step account creation + `getty` login in `zyreca-install`
+- [ ] Add dynamic `musl` (`/lib/ld-musl-x86_64.so.1`) + native dev/app packages (`python3`, `gcc`/`g++`, `git`), `PipeWire` audio, `Mesa`, and custom Wayland compositor (`zyreca-wm`)
 - [ ] Target idle RAM: **~100–250 MB** with full GUI + terminal + lightweight web browser
 
 ## Phase 4: ARM64 (`aarch64`) Expansion

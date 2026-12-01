@@ -52,13 +52,18 @@ rm -rf "$ST_HTOP"
 echo "=== 2/3 Packaging zyreca-tools (OTA self-update package) ==="
 ST_TOOLS=$(mktemp -d)
 mkdir -p "$ST_TOOLS/bin" "$ST_TOOLS/sbin"
-for t in zpkg zyreca-wifi zyreca-part zyreca-install zyreca-power; do
+for t in zpkg zyreca-wifi zyreca-part zyreca-install zyreca-power zyreca-user; do
   cp "/mnt/g/CustomOS-Research/src/tools/$t" "$ST_TOOLS/bin/$t"
   chmod +x "$ST_TOOLS/bin/$t"
 done
 cp "/mnt/g/CustomOS-Research/src/tools/zyreca-net" "$ST_TOOLS/sbin/zyreca-net"
 chmod +x "$ST_TOOLS/sbin/zyreca-net"
 [ -x "$WORK/init_bin/osctl" ] && cp "$WORK/init_bin/osctl" "$ST_TOOLS/bin/osctl" && chmod +x "$ST_TOOLS/bin/osctl"
+if [ -x "$WORK/init_bin/sudo" ]; then
+  cp "$WORK/init_bin/sudo" "$ST_TOOLS/bin/sudo"
+  chmod 4755 "$ST_TOOLS/bin/sudo"
+  ln -sf /bin/sudo "$ST_TOOLS/bin/doas"
+fi
 bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
   zyreca-tools "0.4.1" "$ST_TOOLS" "ZyrecaOS CLI tools & OTA utility updates" "" "$REPO_DIR"
 rm -rf "$ST_TOOLS"

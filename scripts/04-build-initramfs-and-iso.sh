@@ -23,7 +23,7 @@ rm -rf "$ROOTFS" "$SQ_ROOT" "$ISO_DIR"
 
 echo "=== 1. Compiling custom static C PID 1 binaries & linting shell tools ==="
 make -C "$INIT_SRC" OUT_DIR="$INIT_BIN"
-for sh_tool in "$TOOLS_DIR/zyreca-net" "$TOOLS_DIR/zyreca-wifi" "$TOOLS_DIR/zyreca-part" "$TOOLS_DIR/zyreca-install" "$TOOLS_DIR/zyreca-power" "$TOOLS_DIR/zpkg"; do
+for sh_tool in "$TOOLS_DIR/zyreca-net" "$TOOLS_DIR/zyreca-wifi" "$TOOLS_DIR/zyreca-part" "$TOOLS_DIR/zyreca-install" "$TOOLS_DIR/zyreca-power" "$TOOLS_DIR/zyreca-user" "$TOOLS_DIR/zpkg"; do
   [ -f "$sh_tool" ] && "$BUSYBOX_BIN" sh -n "$sh_tool"
 done
 
@@ -55,11 +55,17 @@ populate_busybox_root() {
 
 echo "=== 2. Building ZyrecaOS Stage-2 RootFS (all 6,082 modules + BusyBox 1.38.0 + Wi-Fi/TLS/SSH + Firmware + C PID 1) ==="
 populate_busybox_root "$SQ_ROOT" 1
-mkdir -p "$SQ_ROOT"/{etc/ssl/certs,etc/dropbear,etc/modprobe.d,etc/zyreca,etc/zpkg,var/log,var/lib/zpkg/installed,var/cache/zpkg,lib/firmware,usr/share/zyreca-boot,usr/share/terminfo}
+chmod 4755 "$SQ_ROOT/bin/busybox"
+ln -sf /bin/busybox "$SQ_ROOT/sbin/getty"
+mkdir -p "$SQ_ROOT"/{home,etc/skel,etc/ssl/certs,etc/dropbear,etc/modprobe.d,etc/zyreca,etc/zpkg,var/log,var/lib/zpkg/installed,var/cache/zpkg,lib/firmware,usr/share/zyreca-boot,usr/share/terminfo}
+chmod 755 "$SQ_ROOT/home"
 cp "$INIT_BIN/init" "$SQ_ROOT/sbin/init"
 cp "$INIT_BIN/osctl" "$SQ_ROOT/bin/osctl"
 cp "$INIT_BIN/zyreca-bios-boot" "$SQ_ROOT/sbin/zyreca-bios-boot"
+cp "$INIT_BIN/sudo" "$SQ_ROOT/bin/sudo"
 chmod +x "$SQ_ROOT/sbin/init" "$SQ_ROOT/bin/osctl" "$SQ_ROOT/sbin/zyreca-bios-boot"
+chmod 4755 "$SQ_ROOT/bin/sudo"
+ln -sf /bin/sudo "$SQ_ROOT/bin/doas"
 
 USERLAND_DIR="${USERLAND_DIR:-/mnt/g/CustomOS-Research/artifacts/x86_64/zyreca-userland}"
 TOOLS_DIR="${TOOLS_DIR:-/mnt/g/CustomOS-Research/src/tools}"
@@ -106,6 +112,7 @@ fi
 [ -f "$TOOLS_DIR/zyreca-part" ] && cp "$TOOLS_DIR/zyreca-part" "$SQ_ROOT/bin/zyreca-part" && chmod +x "$SQ_ROOT/bin/zyreca-part"
 [ -f "$TOOLS_DIR/zyreca-install" ] && cp "$TOOLS_DIR/zyreca-install" "$SQ_ROOT/bin/zyreca-install" && chmod +x "$SQ_ROOT/bin/zyreca-install"
 [ -f "$TOOLS_DIR/zyreca-power" ] && cp "$TOOLS_DIR/zyreca-power" "$SQ_ROOT/bin/zyreca-power" && chmod +x "$SQ_ROOT/bin/zyreca-power"
+[ -f "$TOOLS_DIR/zyreca-user" ] && cp "$TOOLS_DIR/zyreca-user" "$SQ_ROOT/bin/zyreca-user" && chmod +x "$SQ_ROOT/bin/zyreca-user"
 [ -f "$TOOLS_DIR/zpkg" ] && cp "$TOOLS_DIR/zpkg" "$SQ_ROOT/bin/zpkg" && chmod +x "$SQ_ROOT/bin/zpkg"
 
 cat > "$SQ_ROOT/etc/zpkg/repo.conf" << 'EOF'
@@ -146,10 +153,40 @@ PRETTY_NAME="ZyrecaOS 0.4 (os.zyreca.com) - Linux 7.3.7-universal"
 EOF
 cat << 'EOF' > "$SQ_ROOT/etc/passwd"
 root:x:0:0:root:/root:/bin/sh
+nobody:x:65534:65534:nobody:/:/bin/false
 EOF
+cat << 'EOF' > "$SQ_ROOT/etc/shadow"
+root::0:0:99999:7:::
+nobody:!:0:0:99999:7:::
+EOF
+chmod 600 "$SQ_ROOT/etc/shadow"
 cat << 'EOF' > "$SQ_ROOT/etc/group"
 root:x:0:
+tty:x:5:
+disk:x:6:
+wheel:x:10:
+audio:x:11:
+video:x:12:
+input:x:13:
+users:x:100:
+nobody:x:65534:
 EOF
+cat << 'EOF' > "$SQ_ROOT/etc/sudoers"
+# ZyrecaOS sudoers (os.zyreca.com)
+# Note: users with a blank password or NOPASSWD do not prompt for a password.
+%wheel ALL=(ALL) ALL
+EOF
+chmod 440 "$SQ_ROOT/etc/sudoers"
+cat << 'EOF' > "$SQ_ROOT/etc/busybox.conf"
+[SUID]
+su = ssx root.root
+passwd = ssx root.root
+vlock = ssx root.root
+ping = ssx root.root
+ping6 = ssx root.root
+traceroute = ssx root.root
+EOF
+chmod 600 "$SQ_ROOT/etc/busybox.conf"
 cat << 'EOF' > "$SQ_ROOT/etc/hosts"
 127.0.0.1 localhost zyreca
 ::1       localhost zyreca
@@ -163,9 +200,13 @@ nameserver 8.8.8.8
 EOF
 cat << 'EOF' > "$SQ_ROOT/etc/profile"
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
-export PS1='zyreca:\w\$ '
+_u=$(id -un 2>/dev/null || echo user)
+_h=$(hostname 2>/dev/null || echo zyreca)
+export PS1="${_u}@${_h}:\\w\\$ "
+unset _u _h
 alias ll='ls -la'
 EOF
+cp "$SQ_ROOT/etc/profile" "$SQ_ROOT/etc/skel/.profile"
 cat << 'EOF' > "$SQ_ROOT/etc/modprobe.d/blacklist.conf"
 # Skip locked BIOS SPI flash and duplicate pcspkr probes on consumer laptops
 blacklist spi_nor
@@ -239,7 +280,7 @@ rm -f "$SQ_ROOT/lib/modules/$KVER/build" "$SQ_ROOT/lib/modules/$KVER/source"
 depmod -b "$SQ_ROOT" "$KVER" 2>/dev/null || true
 
 mkdir -p "$ISO_DIR/boot/grub" "$ISO_DIR/live"
-mksquashfs "$SQ_ROOT" "$ISO_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 9 -noappend -quiet
+mksquashfs "$SQ_ROOT" "$ISO_DIR/live/filesystem.squashfs" -all-root -comp zstd -Xcompression-level 9 -noappend -quiet
 
 echo "=== 3. Building Stage-1 initramfs (stage1_init + dependency-resolved early modules) ==="
 populate_busybox_root "$ROOTFS" 0

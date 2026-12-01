@@ -2,7 +2,7 @@ CC := musl-gcc
 CFLAGS := -static -Os -Wall -Wextra -Werror
 OUT_DIR ?= .
 
-TARGETS := $(OUT_DIR)/stage1_init $(OUT_DIR)/init $(OUT_DIR)/osctl $(OUT_DIR)/zyreca-bios-boot
+TARGETS := $(OUT_DIR)/stage1_init $(OUT_DIR)/init $(OUT_DIR)/osctl $(OUT_DIR)/zyreca-bios-boot $(OUT_DIR)/sudo
 
 .PHONY: all clean
 
@@ -22,6 +22,10 @@ $(OUT_DIR)/osctl: osctl.c ipc.h
 
 $(OUT_DIR)/zyreca-bios-boot: zyreca_bios_boot.c
 	$(CC) $(CFLAGS) -o $@ zyreca_bios_boot.c
+	strip $@
+
+$(OUT_DIR)/sudo: zyreca_sudo.c
+	$(CC) $(CFLAGS) -o $@ zyreca_sudo.c
 	strip $@
 
 clean:
