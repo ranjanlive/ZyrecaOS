@@ -16,7 +16,8 @@
 - [x] Upgrade C `PID 1` service supervisor (`/etc/zyreca/services.conf`, `/var/log/`, `osctl start/stop/restart/logs/reload`, `dropbear` SSH service, `ntpd`, `zram`, `zyreca-power`, `nano`, saved Wi-Fi auto-connect)
 - [x] Add `zpkg` HTTPS package updater (`https://os.zyreca.com/repo/x86_64`), `.zpkg` builder (`scripts/build-zpkg.sh`), and starter repo (`htop`, `zyreca-tools`, `zyreca-fw-amdgpu`)
 - [x] Multi-user accounts, optional blank/hashed passwords (`/etc/shadow`), static C `sudo`/`doas`, `zyreca-user`, and step-by-step account creation + `getty` login in `zyreca-install`
-- [ ] Add dynamic `musl` (`/lib/ld-musl-x86_64.so.1`) + native dev/app packages (`python3`, `gcc`/`g++`, `git`), `PipeWire` audio, `Mesa`, and custom Wayland compositor (`zyreca-wm`)
+- [x] Add dynamic `musl 1.2.5` (`/lib/ld-musl-x86_64.so.1`, `libstdc++.so.6`, `libgcc_s.so.1`) + native `zpkg` dev suite (`gcc 14.2.0`, `g++ 14.2.0`, `binutils 2.44`, `make 4.4.1`, `musl-dev` + `Linux 7.3.7` UAPI headers, `python3 3.13.2` with `pip3`/`venv`/`ssl`)
+- [ ] Add `PipeWire` audio, `Mesa`, and custom Wayland compositor (`zyreca-wm`) + `zyreca-shell` desktop UI
 - [ ] Target idle RAM: **~100–250 MB** with full GUI + terminal + lightweight web browser
 
 ## Phase 4: ARM64 (`aarch64`) Expansion

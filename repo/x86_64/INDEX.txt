@@ -1,5 +1,14 @@
 # ZyrecaOS x86_64 Package Index (os.zyreca.com)
 # Format: name|version|bytes|sha256|depends|desc|filename
 htop|3.5.3|237020|6790e73389de1b5cc3b2a7c1f9df42d7509aab85cd7ff2165dc10ba0fced717b||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
-zyreca-tools|0.4.2|63508|582c66710c6d1eeb7f1adebd8b62995f4df92f92f23ff8ba2b269ac3e8f7e035||ZyrecaOS CLI tools, multi-user & C sudo OTA update|zyreca-tools-0.4.2-x86_64.zpkg
 zyreca-fw-amdgpu|2026.12|25543036|8c9e51f8e22f6f0e3693038ea9972dffef3763b2892c25979c69e2f666c31bba||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg
+python3|3.13.2|21675980|107d38edc5051152bad79ea37b2f58abb6300bb3f9eefdc22be27d7ed25474aa|musl-libc|Python 3.13 runtime, SSL/TLS, sqlite3, pip & venv|python3-3.13.2-x86_64.zpkg
+zyreca-tools|0.4.3|63548|0a364f15a4a74d07656dddbb229657cf4a51faf3c08b428f45ccc170b7e0c64c||ZyrecaOS CLI tools, multi-user & C sudo OTA update|zyreca-tools-0.4.3-x86_64.zpkg
+musl-libc|1.2.5|385532|b1a6f8a44696849847b4d681ef5a457c3f373fd47a59bc3840fd665382231aff||Dynamic musl 1.2.5 C runtime & ld-musl loader|musl-libc-1.2.5-x86_64.zpkg
+libstdc++|14.2.0|533028|f9e6ba025332bbc316bd2702e9eded23b341e820b3b665d00ca770a825a5ac37|musl-libc|GCC 14.2.0 shared C++ & libgcc runtime libraries|libstdc++-14.2.0-x86_64.zpkg
+musl-dev|1.2.5|2738828|20ea100eb68f1c8bd1cfc1ed02b2623a3e1a2c157db23a655956c78e503c5a81|musl-libc|musl 1.2.5 + Linux 7.3.7 UAPI headers & static C libs|musl-dev-1.2.5-x86_64.zpkg
+binutils|2.44|1683640|c4d8d85c2ba2a04d627e8f25383d65388f50aa371587e03b02d7f8504e5ce28b|musl-libc|GNU Binutils 2.44 assembler, linker & ELF tools|binutils-2.44-x86_64.zpkg
+make|4.4.1|94192|e01c9263ae5e7001b3172eec02047855d49bcd85b6fb2bf242c8657c4b1963bc|musl-libc|GNU Make 4.4.1 build automation tool|make-4.4.1-x86_64.zpkg
+gcc|14.2.0|11529000|0b494c9c2294706a35df767ea7053a82a6f2f3e9c046252d025529ad3ae25c0a|binutils,musl-dev|GNU C Compiler (GCC 14.2.0) for ZyrecaOS|gcc-14.2.0-x86_64.zpkg
+g++|14.2.0|11954408|f2d0048bf014bbc5d2ece3a1f795957cfced8dcb9cdfde42e3349317a46a7aeb|gcc,libstdc++|GNU C++ Compiler (G++ 14.2.0 + STL headers)|g++-14.2.0-x86_64.zpkg
+dev-essentials|0.4.2|312|3e8604aac73911b6e7dde05f54190464cbc3f6affd6ad66903cec48cb6962264|gcc,g++,make|Complete C/C++ build suite (gcc, g++, binutils, make, musl-dev)|dev-essentials-0.4.2-x86_64.zpkg

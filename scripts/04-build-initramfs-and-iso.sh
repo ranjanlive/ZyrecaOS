@@ -71,6 +71,27 @@ USERLAND_DIR="${USERLAND_DIR:-/mnt/g/CustomOS-Research/artifacts/x86_64/zyreca-u
 TOOLS_DIR="${TOOLS_DIR:-/mnt/g/CustomOS-Research/src/tools}"
 FW_DIR="${FW_DIR:-/mnt/g/CustomOS-Research/artifacts/x86_64/zyreca-firmware/lib/firmware}"
 
+if [ -d "$USERLAND_DIR/dynlibs" ] && [ -f "$USERLAND_DIR/dynlibs/libc.so" ]; then
+  mkdir -p "$SQ_ROOT/lib" "$SQ_ROOT/usr/lib"
+  cp -L "$USERLAND_DIR/dynlibs/libc.so" "$SQ_ROOT/usr/lib/libc.so"
+  chmod 755 "$SQ_ROOT/usr/lib/libc.so"
+  ln -sf /usr/lib/libc.so "$SQ_ROOT/lib/ld-musl-x86_64.so.1"
+  ln -sf /lib/ld-musl-x86_64.so.1 "$SQ_ROOT/bin/ldd"
+  cat > "$SQ_ROOT/etc/ld-musl-x86_64.path" << 'EOF'
+/lib
+/usr/lib
+EOF
+  if [ -f "$USERLAND_DIR/dynlibs/libgcc_s.so.1" ]; then
+    cp -L "$USERLAND_DIR/dynlibs/libgcc_s.so.1" "$SQ_ROOT/usr/lib/libgcc_s.so.1"
+    ln -sf libgcc_s.so.1 "$SQ_ROOT/usr/lib/libgcc_s.so"
+  fi
+  if [ -f "$USERLAND_DIR/dynlibs/libstdc++.so.6.0.33" ]; then
+    cp -L "$USERLAND_DIR/dynlibs/libstdc++.so.6.0.33" "$SQ_ROOT/usr/lib/libstdc++.so.6.0.33"
+    ln -sf libstdc++.so.6.0.33 "$SQ_ROOT/usr/lib/libstdc++.so.6"
+    ln -sf libstdc++.so.6.0.33 "$SQ_ROOT/usr/lib/libstdc++.so"
+  fi
+fi
+
 for b in wpa_supplicant iw; do
   [ -x "$USERLAND_DIR/$b" ] && cp "$USERLAND_DIR/$b" "$SQ_ROOT/usr/sbin/$b" && chmod +x "$SQ_ROOT/usr/sbin/$b"
 done
@@ -216,7 +237,7 @@ blacklist pcspkr
 EOF
 [ -f /etc/protocols ] && cp /etc/protocols "$SQ_ROOT/etc/protocols"
 [ -f /etc/services ] && cp /etc/services "$SQ_ROOT/etc/services"
-[ -f /etc/ssl/certs/ca-certificates.crt ] && cp /etc/ssl/certs/ca-certificates.crt "$SQ_ROOT/etc/ssl/certs/ca-certificates.crt"
+[ -f /etc/ssl/certs/ca-certificates.crt ] && cp /etc/ssl/certs/ca-certificates.crt "$SQ_ROOT/etc/ssl/certs/ca-certificates.crt" && ln -sf /etc/ssl/certs/ca-certificates.crt "$SQ_ROOT/etc/ssl/cert.pem"
 
 cat << 'EOF' > "$SQ_ROOT/usr/share/udhcpc/default.script"
 #!/bin/sh

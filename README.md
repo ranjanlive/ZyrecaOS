@@ -42,6 +42,9 @@ G:\CustomOS-Research\
 │   ├── 09-build-cli-extras.sh             # Build static musl ncurses-6.6 & GNU nano 8.7.1
 │   ├── build-zpkg.sh                      # Pack stage root + PKGINFO into .tar.xz .zpkg & update INDEX.txt
 │   ├── 10-build-zpkg-repo.sh              # Build static htop-3.5.3 + starter packages (zyreca-tools, amdgpu fw)
+│   ├── 11-build-musl-cross.sh             # Build x86_64-linux-musl GCC 14.2 + musl 1.2.5 cross-compiler & UAPI
+│   ├── 12-build-native-dev-zpkg.sh        # Build native ZyrecaOS gcc/g++/binutils/make/musl-dev/dev-essentials .zpkg
+│   ├── 13-build-python3-zpkg.sh           # Cross-compile Python 3.13.2 + OpenSSL/sqlite3/ffi/pip/venv .zpkg
 │   ├── boot-qemu.ps1                      # Launch in QEMU (Serial, Graphical BIOS, or UEFI OVMF)
 │   └── write-usb.ps1                      # Guarded raw DD USB flasher for real UEFI/BIOS hardware
 ├── source\
@@ -49,7 +52,9 @@ G:\CustomOS-Research\
 │   ├── busybox\                           # Upstream BusyBox 1.38.0 tarball + SHA-256
 │   ├── network\                           # Upstream zlib, libnl, OpenSSL, iw, wpa_supplicant, regdb, dropbear, curl
 │   ├── disk\                              # Upstream dosfstools-4.2, e2fsprogs-1.47.4, util-linux-2.42.4
-│   └── tools\                             # Upstream ncurses-6.6, nano-8.7.1 & htop-3.5.3 + SHA-256
+│   ├── tools\                             # Upstream ncurses-6.6, nano-8.7.1 & htop-3.5.3 + SHA-256
+│   ├── dev\                               # Upstream musl 1.2.5, binutils 2.44, gcc 14.2, gmp/mpfr/mpc, make 4.4.1 + SHA-256
+│   └── python\                            # Upstream Python 3.13.2, libffi, sqlite3, bzip2, xz, expat + SHA-256
 ├── repo\
 │   └── x86_64\                            # Deployable zpkg repository (INDEX.txt + packages/*.zpkg + SHA-256)
 ├── website\                               # Official os.zyreca.com website + icon + /repo/x86_64 static root

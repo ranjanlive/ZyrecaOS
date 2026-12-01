@@ -69,8 +69,9 @@ installed_version() {
 }
 
 install_local_archive() {
-  pkgfile="$1"
-  depth="${2:-0}"
+  local pkgfile="$1"
+  local depth="${2:-0}"
+  local pkginfo pname pver pdeps pdesc dep tmpfiles
   [ -f "$pkgfile" ] || { echo "Archive not found: $pkgfile"; exit 1; }
   [ "$depth" -le 12 ] || { echo "Dependency cycle or depth exceeded (>12)!"; exit 1; }
 
@@ -111,8 +112,9 @@ EOF
 }
 
 install_pkg_name() {
-  target="$1"
-  depth="${2:-0}"
+  local target="$1"
+  local depth="${2:-0}"
+  local row r_ver r_sha r_deps r_file cur_ver dep dest actual_sha
   [ "$depth" -le 12 ] || { echo "Dependency cycle or depth exceeded (>12)!"; exit 1; }
 
   if [ -f "$target" ]; then

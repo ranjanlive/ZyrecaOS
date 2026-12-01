@@ -66,7 +66,7 @@ if [ -x "$WORK/init_bin/sudo" ]; then
 fi
 rm -f "$REPO_DIR/packages"/zyreca-tools-*.zpkg
 bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-  zyreca-tools "0.4.2" "$ST_TOOLS" "ZyrecaOS CLI tools, multi-user & C sudo OTA update" "" "$REPO_DIR"
+  zyreca-tools "0.4.3" "$ST_TOOLS" "ZyrecaOS CLI tools, multi-user & C sudo OTA update" "" "$REPO_DIR"
 rm -rf "$ST_TOOLS"
 
 echo "=== 3/3 Packaging optional AMD Radeon firmware (zyreca-fw-amdgpu) ==="
