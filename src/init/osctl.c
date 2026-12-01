@@ -64,10 +64,14 @@ int main(int argc, char **argv) {
 
     char buf[1024];
     ssize_t n;
+    int rc = 0;
     while ((n = read(fd, buf, sizeof(buf))) > 0) {
+        if (strncmp(buf, "Permission denied", 17) == 0 || strncmp(buf, "ERR ", 4) == 0) {
+            rc = 1;
+        }
         fwrite(buf, 1, (size_t)n, stdout);
     }
 
     close(fd);
-    return 0;
+    return rc;
 }

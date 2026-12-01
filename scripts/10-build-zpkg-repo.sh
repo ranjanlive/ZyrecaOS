@@ -64,9 +64,28 @@ if [ -x "$WORK/init_bin/sudo" ]; then
   chmod 4755 "$ST_TOOLS/bin/sudo"
   ln -sf /bin/sudo "$ST_TOOLS/bin/doas"
 fi
+cat > "$ST_TOOLS/sbin/poweroff" << 'EOF'
+#!/bin/sh
+if [ "${1:-}" != "-f" ] && [ -S /run/init.sock ]; then
+  exec /bin/osctl poweroff
+fi
+exec /bin/busybox poweroff "$@"
+EOF
+cat > "$ST_TOOLS/sbin/reboot" << 'EOF'
+#!/bin/sh
+if [ "${1:-}" != "-f" ] && [ -S /run/init.sock ]; then
+  exec /bin/osctl reboot
+fi
+exec /bin/busybox reboot "$@"
+EOF
+chmod +x "$ST_TOOLS/sbin/poweroff" "$ST_TOOLS/sbin/reboot"
+ln -sf /sbin/poweroff "$ST_TOOLS/bin/poweroff"
+ln -sf /sbin/poweroff "$ST_TOOLS/sbin/halt"
+ln -sf /sbin/poweroff "$ST_TOOLS/bin/halt"
+ln -sf /sbin/reboot "$ST_TOOLS/bin/reboot"
 rm -f "$REPO_DIR/packages"/zyreca-tools-*.zpkg
 bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-  zyreca-tools "0.4.3" "$ST_TOOLS" "ZyrecaOS CLI tools, multi-user & C sudo OTA update" "" "$REPO_DIR"
+  zyreca-tools "0.4.4" "$ST_TOOLS" "ZyrecaOS CLI tools, multi-user, C sudo & admin poweroff/reboot" "" "$REPO_DIR"
 rm -rf "$ST_TOOLS"
 
 echo "=== 3/3 Packaging optional AMD Radeon firmware (zyreca-fw-amdgpu) ==="

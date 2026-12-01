@@ -3,8 +3,10 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <net/if.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -534,6 +536,28 @@ static void append_network_status(char *resp, size_t cap, int *off) {
     closedir(d);
 }
 
+static int uid_in_wheel(uid_t uid) {
+    if (uid == 0) return 1;
+    struct passwd *pw = getpwuid(uid);
+    if (!pw) return 0;
+    struct group *gr = getgrnam("wheel");
+    if (!gr) return 0;
+    if (pw->pw_gid == gr->gr_gid) return 1;
+    int ngroups = 32;
+    gid_t groups[32];
+    if (getgrouplist(pw->pw_name, pw->pw_gid, groups, &ngroups) >= 0) {
+        for (int i = 0; i < ngroups && i < 32; i++) {
+            if (groups[i] == gr->gr_gid) return 1;
+        }
+    }
+    if (gr->gr_mem) {
+        for (int i = 0; gr->gr_mem[i]; i++) {
+            if (strcmp(gr->gr_mem[i], pw->pw_name) == 0) return 1;
+        }
+    }
+    return 0;
+}
+
 static int create_ipc_socket(void) {
     unlink(INIT_SOCK_PATH);
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
@@ -548,7 +572,7 @@ static int create_ipc_socket(void) {
         close(fd);
         return -1;
     }
-    chmod(INIT_SOCK_PATH, 0600);
+    chmod(INIT_SOCK_PATH, 0666);
     return fd;
 }
 
@@ -556,12 +580,41 @@ static void handle_ipc_client(int listen_fd) {
     int cfd = accept4(listen_fd, NULL, NULL, SOCK_CLOEXEC);
     if (cfd < 0) return;
 
+    struct ucred cred;
+    socklen_t clen = sizeof(cred);
+    uid_t peer_uid = (uid_t)-1;
+    if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &clen) == 0) {
+        peer_uid = cred.uid;
+    }
+    int is_root = (peer_uid == 0);
+    int is_admin = is_root || (peer_uid != (uid_t)-1 && uid_in_wheel(peer_uid));
+
     char req[128];
     ssize_t n = read(cfd, req, sizeof(req) - 1);
     if (n > 0) {
         req[n] = '\0';
         char *nl = strpbrk(req, "\r\n");
         if (nl) *nl = '\0';
+
+        if (!is_admin) {
+            const char *msg = "Permission denied: requires admin (wheel) or sudo.\n";
+            write(cfd, msg, strlen(msg));
+            close(cfd);
+            return;
+        }
+
+        int needs_root = (strncmp(req, "START ", 6) == 0 ||
+                          strncmp(req, "STOP ", 5) == 0 ||
+                          strncmp(req, "RESTART ", 8) == 0 ||
+                          strncmp(req, "LOGS ", 5) == 0 ||
+                          strcmp(req, "RELOAD") == 0 ||
+                          strcmp(req, "COLDPLUG") == 0);
+        if (needs_root && !is_root) {
+            const char *msg = "Permission denied: run with sudo (sudo osctl ...).\n";
+            write(cfd, msg, strlen(msg));
+            close(cfd);
+            return;
+        }
 
         if (strcmp(req, "STATUS") == 0) {
             struct utsname u;

@@ -136,6 +136,28 @@ fi
 [ -f "$TOOLS_DIR/zyreca-user" ] && cp "$TOOLS_DIR/zyreca-user" "$SQ_ROOT/bin/zyreca-user" && chmod +x "$SQ_ROOT/bin/zyreca-user"
 [ -f "$TOOLS_DIR/zpkg" ] && cp "$TOOLS_DIR/zpkg" "$SQ_ROOT/bin/zpkg" && chmod +x "$SQ_ROOT/bin/zpkg"
 
+# Clean poweroff/reboot/halt wrappers routing through PID 1 (works for root + wheel admins)
+rm -f "$SQ_ROOT/bin/poweroff" "$SQ_ROOT/sbin/poweroff" "$SQ_ROOT/bin/reboot" "$SQ_ROOT/sbin/reboot" "$SQ_ROOT/bin/halt" "$SQ_ROOT/sbin/halt"
+cat > "$SQ_ROOT/sbin/poweroff" << 'EOF'
+#!/bin/sh
+if [ "${1:-}" != "-f" ] && [ -S /run/init.sock ]; then
+  exec /bin/osctl poweroff
+fi
+exec /bin/busybox poweroff "$@"
+EOF
+cat > "$SQ_ROOT/sbin/reboot" << 'EOF'
+#!/bin/sh
+if [ "${1:-}" != "-f" ] && [ -S /run/init.sock ]; then
+  exec /bin/osctl reboot
+fi
+exec /bin/busybox reboot "$@"
+EOF
+chmod +x "$SQ_ROOT/sbin/poweroff" "$SQ_ROOT/sbin/reboot"
+ln -sf /sbin/poweroff "$SQ_ROOT/bin/poweroff"
+ln -sf /sbin/poweroff "$SQ_ROOT/sbin/halt"
+ln -sf /sbin/poweroff "$SQ_ROOT/bin/halt"
+ln -sf /sbin/reboot "$SQ_ROOT/bin/reboot"
+
 cat > "$SQ_ROOT/etc/zpkg/repo.conf" << 'EOF'
 # ZyrecasOS Package Repository Configuration
 REPO_URL=https://os.zyreca.com/repo/x86_64
