@@ -49,10 +49,10 @@ bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
   htop "$HTOP_VER" "$ST_HTOP" "Interactive static system & process monitor" "" "$REPO_DIR"
 rm -rf "$ST_HTOP"
 
-echo "=== 2/3 Packaging zyreca-tools (OTA self-update package) ==="
+echo "=== 2/5 Packaging zyreca-tools (OTA CLI & upgrader) ==="
 ST_TOOLS=$(mktemp -d)
 mkdir -p "$ST_TOOLS/bin" "$ST_TOOLS/sbin"
-for t in zpkg zyreca-wifi zyreca-part zyreca-install zyreca-power zyreca-user; do
+for t in zpkg zyreca-wifi zyreca-part zyreca-install zyreca-power zyreca-user zyreca-info zyreca-upgrade; do
   cp "/mnt/g/CustomOS-Research/src/tools/$t" "$ST_TOOLS/bin/$t"
   chmod +x "$ST_TOOLS/bin/$t"
 done
@@ -85,10 +85,57 @@ ln -sf /sbin/poweroff "$ST_TOOLS/bin/halt"
 ln -sf /sbin/reboot "$ST_TOOLS/bin/reboot"
 rm -f "$REPO_DIR/packages"/zyreca-tools-*.zpkg
 bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-  zyreca-tools "0.4.4" "$ST_TOOLS" "ZyrecaOS CLI tools, multi-user, C sudo & admin poweroff/reboot" "" "$REPO_DIR"
+  zyreca-tools "0.5.0" "$ST_TOOLS" "ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo" "" "$REPO_DIR"
 rm -rf "$ST_TOOLS"
 
-echo "=== 3/3 Packaging optional AMD Radeon firmware (zyreca-fw-amdgpu) ==="
+echo "=== 3/5 Packaging zyreca-base (core PID 1, BusyBox, OpenSSL, libs & stateless configs) ==="
+if [ -d "$WORK/squashfs_root/bin" ] && [ -x "$WORK/squashfs_root/sbin/init" ]; then
+  ST_BASE=$(mktemp -d)
+  SQ="$WORK/squashfs_root"
+  mkdir -p "$ST_BASE/bin" "$ST_BASE/sbin" "$ST_BASE/lib" "$ST_BASE/usr/bin" "$ST_BASE/usr/sbin" "$ST_BASE/usr/lib" \
+           "$ST_BASE/usr/local/bin" "$ST_BASE/usr/local/sbin" "$ST_BASE/usr/share/zyreca-boot" \
+           "$ST_BASE/etc/zpkg" "$ST_BASE/etc/zyreca" "$ST_BASE/etc/skel" "$ST_BASE/etc/ssl/certs"
+  cp -a "$SQ/bin/busybox" "$SQ/bin/ldd" "$ST_BASE/bin/" 2>/dev/null || true
+  cp -a "$SQ/sbin/init" "$SQ/sbin/zyreca-bios-boot" "$ST_BASE/sbin/" 2>/dev/null || true
+  cp -a "$SQ/lib/ld-musl-x86_64.so.1" "$ST_BASE/lib/" 2>/dev/null || true
+  for libf in libc.so libcrypto.so libcrypto.so.3 libssl.so libssl.so.3 libz.so libz.so.1 libz.so.1.4 libgcc_s.so libgcc_s.so.1 libstdc++.so libstdc++.so.6 libstdc++.so.6.0.33; do
+    [ -e "$SQ/usr/lib/$libf" ] && cp -a "$SQ/usr/lib/$libf" "$ST_BASE/usr/lib/"
+  done
+  for ubin in openssl curl nano wpa_cli wpa_passphrase dropbearmulti dbclient ssh scp dropbearkey; do
+    [ -e "$SQ/usr/bin/$ubin" ] && cp -a "$SQ/usr/bin/$ubin" "$ST_BASE/usr/bin/"
+  done
+  for usbin in wpa_supplicant iw dropbear; do
+    [ -e "$SQ/usr/sbin/$usbin" ] && cp -a "$SQ/usr/sbin/$usbin" "$ST_BASE/usr/sbin/"
+  done
+  cp -a "$SQ/usr/share/zyreca-boot/." "$ST_BASE/usr/share/zyreca-boot/" 2>/dev/null || true
+  # Stateless configs ONLY (never include passwd, shadow, group, hostname, hosts, fstab, wpa_supplicant.conf, services.conf!)
+  for cfg in etc/os-release etc/profile etc/skel/.profile etc/busybox.conf etc/nsswitch.conf \
+             etc/ld-musl-x86_64.path etc/zpkg/repo.conf etc/zpkg/zyreca-repo.pub etc/zyreca/shinit.sh \
+             etc/ssl/certs/ca-certificates.crt etc/ssl/cert.pem; do
+    [ -e "$SQ/$cfg" ] && cp -a "$SQ/$cfg" "$ST_BASE/$cfg"
+  done
+  chmod 4755 "$ST_BASE/bin/busybox"
+  rm -f "$REPO_DIR/packages"/zyreca-base-*.zpkg
+  bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
+    zyreca-base "0.5.0" "$ST_BASE" "ZyrecaOS base PID 1, BusyBox, OpenSSL 3.6.5, musl libs & shell defaults" "zyreca-tools" "$REPO_DIR"
+  rm -rf "$ST_BASE"
+fi
+
+echo "=== 4/5 Packaging zyreca-kernel (Linux 7.3.7-universal bzImage + Stage-1 initramfs) ==="
+KERNEL_OUT="/mnt/g/CustomOS-Research/artifacts/x86_64/linux-7.3.7-universal"
+if [ -f "$KERNEL_OUT/vmlinuz-7.3.7-universal" ] && [ -f "$KERNEL_OUT/initramfs-7.3.7-universal.cpio.gz" ]; then
+  ST_KERN=$(mktemp -d)
+  mkdir -p "$ST_KERN/boot"
+  cp "$KERNEL_OUT/vmlinuz-7.3.7-universal" "$ST_KERN/boot/vmlinuz-7.3.7-universal"
+  cp "$KERNEL_OUT/initramfs-7.3.7-universal.cpio.gz" "$ST_KERN/boot/initramfs.cpio.gz"
+  echo "7.3.7-universal" > "$ST_KERN/boot/zyreca-kernel.version"
+  rm -f "$REPO_DIR/packages"/zyreca-kernel-*.zpkg
+  bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
+    zyreca-kernel "7.3.7" "$ST_KERN" "ZyrecaOS Linux 7.3.7 universal kernel + Stage-1 initramfs" "" "$REPO_DIR"
+  rm -rf "$ST_KERN"
+fi
+
+echo "=== 5/5 Packaging optional AMD Radeon firmware (zyreca-fw-amdgpu) ==="
 FW_REPO="$WORK/linux-firmware-git"
 if [ -d "$FW_REPO/.git" ]; then
   (

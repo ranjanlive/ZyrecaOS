@@ -29,7 +29,9 @@ G:\CustomOS-Research\
 │       ├── zyreca-install                 # Guided & CLI System Installer (GPT + UEFI + BIOS + user/root setup)
 │       ├── zyreca-user                    # Multi-user & superuser (wheel/sudo, optional blank password) manager
 │       ├── zyreca-power                   # Battery, thermal, backlight brightness, CPU governor & zram manager
-│       └── zpkg                           # HTTPS .zpkg package manager (/etc/zpkg/repo.conf -> os.zyreca.com)
+│       ├── zyreca-info                    # Hardware/system/network/battery/disk CLI summary
+│       ├── zyreca-upgrade                 # In-place SSD & signed-zpkg OS upgrader (preserves /home, users, Wi-Fi)
+│       └── zpkg                           # Ed25519-signed HTTPS .zpkg package manager (os.zyreca.com)
 ├── scripts\
 │   ├── 01-install-toolchain.sh            # Install WSL2/Ubuntu kernel, musl, SquashFS & UEFI ISO tools
 │   ├── 02-configure-kernel.sh             # Configure universal modular Linux 7.3.7 (.config)
@@ -40,11 +42,13 @@ G:\CustomOS-Research\
 │   ├── 07-fetch-firmware.sh               # Sparse-fetch upstream laptop Wi-Fi, NIC, Bluetooth & i915 firmware
 │   ├── 08-build-disk-tools.sh             # Build static musl dosfstools, e2fsprogs & util-linux disk/partition tools
 │   ├── 09-build-cli-extras.sh             # Build static musl ncurses-6.6 & GNU nano 8.7.1
-│   ├── build-zpkg.sh                      # Pack stage root + PKGINFO into .tar.xz .zpkg & update INDEX.txt
-│   ├── 10-build-zpkg-repo.sh              # Build static htop-3.5.3 + starter packages (zyreca-tools, amdgpu fw)
+│   ├── build-zpkg.sh                      # Pack .tar.xz .zpkg (<25 MiB) & Ed25519-sign INDEX.txt.sig
+│   ├── 10-build-zpkg-repo.sh              # Build htop, zyreca-tools, zyreca-base, zyreca-kernel & amdgpu fw
 │   ├── 11-build-musl-cross.sh             # Build x86_64-linux-musl GCC 14.2 + musl 1.2.5 cross-compiler & UAPI
 │   ├── 12-build-native-dev-zpkg.sh        # Build native ZyrecaOS gcc/g++/binutils/make/musl-dev/dev-essentials .zpkg
 │   ├── 13-build-python3-zpkg.sh           # Cross-compile Python 3.13.2 + OpenSSL/sqlite3/ffi/pip/venv .zpkg
+│   ├── 14-build-cli-extras-zpkg.sh        # Cross-compile pciutils, usbutils, alsa-utils, ethtool, rfkill, git, tmux, vim, bash, tree, unzip, rsync
+│   ├── import-alpine-zpkg.sh              # apk2zpkg host converter for Alpine musl 1.2.5 utilities
 │   ├── boot-qemu.ps1                      # Launch in QEMU (Serial, Graphical BIOS, or UEFI OVMF)
 │   └── write-usb.ps1                      # Guarded raw DD USB flasher for real UEFI/BIOS hardware
 ├── source\
@@ -75,12 +79,13 @@ G:\CustomOS-Research\
 
 ---
 
-## Current Baseline (`x86_64` — `ZyrecaOS 0.4` / `7.3.7-universal`)
+## Current Baseline (`x86_64` — `ZyrecaOS 0.5` / `7.3.7-universal`)
 
-- **OS Identity**: `ZyrecaOS 0.4` (`os.zyreca.com`), hostname `zyreca`
+- **OS Identity**: `ZyrecaOS 0.5` (`os.zyreca.com`), hostname `zyreca`
 - **Upstream Kernel Source**: Linux `7.3.7` (`3,217` built-in options, `6,082` loadable `.ko` hardware modules, `DEBUG_INFO_NONE=y`, `INSTALL_MOD_STRIP=1`)
-- **Upstream Userland Base**: Static `musl` BusyBox `1.38.0` (`407` applets), `nano` `8.7.1`, `iw` `6.17`, `wpa_supplicant` `2.12` (WPA2/WPA3), `OpenSSL` `3.6.5`, `curl` `8.23.0` + CA certs, `dropbear` `2026.94` (SSH/SCP), `dosfstools` `4.2`, `e2fsprogs` `1.47.4`, `util-linux` `2.42.4`.
-- **Custom Init & Service Manager (`PID 1`)**: Static `musl` C two-stage init (`stage1_init`, `init`, `osctl`, `zyreca-bios-boot`) with `/etc/zyreca/services.conf`, `/var/log/<svc>.log` capture, `modalias` coldplug, Netlink `uevent` hotplug, `zram` compressed swap, `ntpd` clock sync, and automatic Ethernet + saved Wi-Fi DHCP.
+- **Upstream Userland Base**: Static `musl` BusyBox `1.38.0` (`407` applets), dynamic `musl 1.2.5` + `OpenSSL 3.6.5` CLI & libs, `nano` `8.7.1`, `iw` `6.17`, `wpa_supplicant` `2.12` (WPA2/WPA3), `curl` `8.23.0` + CA certs, `dropbear` `2026.94` (SSH/SCP), `dosfstools` `4.2`, `e2fsprogs` `1.47.4`, `util-linux` `2.42.4`.
+- **Signed CLI Package Ecosystem (`zpkg` — `26` `.zpkg` packages `< 25 MiB` each)**: Ed25519-signed `INDEX.txt.sig` verification (`openssl pkeyutl`), in-place OS upgrader (`zyreca-upgrade`), system monitor/summary (`zyreca-info`), `zyreca-base` + `zyreca-kernel`, native C/C++ toolchain (`gcc 14.2.0`, `g++ 14.2.0`, `binutils 2.44`, `make 4.4.1`, `musl-dev`), `Python 3.13.2`, hardware/audio (`pciutils`, `usbutils`, `alsa-utils`, `ethtool`, `rfkill`), and terminal/dev tools (`git 2.49.0` HTTPS, `tmux 3.5a`, `vim 9.1`, `bash 5.2`, `tree`, `unzip`, `rsync`, `htop`).
+- **Custom Init & Service Manager (`PID 1`)**: Static `musl` C two-stage init (`stage1_init`, `init`, `osctl`, `zyreca-bios-boot`, `sudo`/`doas`) with `/etc/zyreca/services.conf`, `/var/log/<svc>.log` capture, `modalias` coldplug, Netlink `uevent` hotplug with `audio`/`video`/`input`/`wheel` device permissions, `zram` compressed swap, `ntpd` clock sync, and automatic Ethernet + saved Wi-Fi DHCP.
 - **QEMU UEFI (`OVMF.fd`) & Real Hardware Verification**:
   - Live UEFI (`OVMF.fd`) verified `ZyrecaOS 0.4`, `/dev/zram0` swap, `nano 8.7.1`, `osctl start/logs/stop sshd`, `eth0` `10.0.2.15`, NTP `date`, and clean `osctl poweroff` (`QEMU_EXIT_CODE=0`).
   - Also verified end-to-end `zyreca-install` onto GPT SSD booting standalone in both UEFI and Legacy BIOS with persistent `ext4` storage.

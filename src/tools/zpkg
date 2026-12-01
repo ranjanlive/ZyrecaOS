@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 CONF_FILE="/etc/zpkg/repo.conf"
 STATE_DIR="/var/lib/zpkg"
@@ -8,16 +8,24 @@ INSTALLED_DIR="$STATE_DIR/installed"
 CACHE_DIR="/var/cache/zpkg"
 INDEX_FILE="$STATE_DIR/index.txt"
 DEFAULT_REPO="https://os.zyreca.com/repo/x86_64"
+PUBKEY_FILE="/etc/zpkg/zyreca-repo.pub"
+VERIFY_SIG="1"
+REINSTALL="0"
+AUTO_YES="0"
 
 if [ -f "$CONF_FILE" ]; then
   # shellcheck disable=SC1090
   . "$CONF_FILE"
 fi
 REPO_URL="${ZPKG_REPO:-${REPO_URL:-$DEFAULT_REPO}}"
+[ -n "${ZPKG_VERIFY:-}" ] && VERIFY_SIG="$ZPKG_VERIFY"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --repo) REPO_URL="${2:-}"; shift 2 ;;
+    --no-verify) VERIFY_SIG="0"; shift ;;
+    --reinstall|-f) REINSTALL="1"; shift ;;
+    --yes|-y) AUTO_YES="1"; shift ;;
     *) break ;;
   esac
 done
@@ -28,24 +36,73 @@ usage() {
   cat << 'EOF'
 zpkg - ZyrecaOS Package Manager (os.zyreca.com)
 Usage:
-  zpkg [--repo URL] update            Download latest package index (INDEX.txt)
-  zpkg [--repo URL] search [keyword]  Search available packages
-  zpkg list                           List installed packages
-  zpkg info <pkg>                     Show package metadata
-  zpkg install <pkg|file.zpkg>        Install package (resolves deps + verifies SHA-256)
-  zpkg upgrade                        Upgrade outdated installed packages
-  zpkg remove <pkg>                   Uninstall package cleanly
-  zpkg clean                          Clear cached .zpkg archives
+  zpkg [opts] update              Download & verify signed INDEX.txt (Ed25519)
+  zpkg [opts] search [keyword]    Search available packages
+  zpkg list                       List installed packages
+  zpkg info <pkg>                 Show package metadata
+  zpkg [opts] install <pkg|file>  Install package (deps + Ed25519 + SHA-256)
+  zpkg [opts] upgrade             Upgrade outdated installed packages
+  zpkg remove <pkg>               Uninstall package cleanly
+  zpkg clean                      Clear cached .zpkg archives
+
+Global options (before subcommand, or --reinstall after install):
+  --repo <url>      Override repository URL
+  --no-verify       Skip Ed25519 signature check (for unsigned test mirrors)
+  --reinstall, -f   Reinstall even if matching version is already installed
 EOF
 }
 
+human_size() {
+  awk -v b="${1:-0}" 'BEGIN {
+    if (b >= 1048576) printf "%.1f MiB", b/1048576;
+    else if (b >= 1024) printf "%.1f KiB", b/1024;
+    else printf "%d B", b;
+  }'
+}
+
+verify_index_sig() {
+  local idx="$1"
+  local sig="$idx.sig.$$"
+  if [ "$VERIFY_SIG" != "1" ]; then
+    echo "  [WARN] Ed25519 signature check disabled (--no-verify)."
+    return 0
+  fi
+  if [ ! -f "$PUBKEY_FILE" ] || ! command -v openssl >/dev/null 2>&1; then
+    echo "Error: Ed25519 signature verification requires $PUBKEY_FILE and openssl."
+    echo "       Pass --no-verify to bypass for an unsigned local mirror."
+    return 1
+  fi
+  if ! curl -fsSL --connect-timeout 10 "$REPO_URL/INDEX.txt.sig" -o "$sig" 2>/dev/null; then
+    rm -f "$sig"
+    echo "Error: Missing repository signature $REPO_URL/INDEX.txt.sig!"
+    echo "       Pass --no-verify only for trusted unsigned local test repos."
+    return 1
+  fi
+  if ! openssl pkeyutl -verify -pubin -inkey "$PUBKEY_FILE" -rawin -in "$idx" -sigfile "$sig" >/dev/null 2>&1; then
+    rm -f "$sig"
+    echo "SECURITY ERROR: Invalid Ed25519 signature on INDEX.txt!"
+    return 1
+  fi
+  rm -f "$sig"
+  return 0
+}
+
 cmd_update() {
-  echo "Syncing package index from $REPO_URL ..."
-  tmp="$INDEX_FILE.tmp.$$"
+  printf "==> Syncing package index from %s ...\n" "$REPO_URL"
+  local tmp="$INDEX_FILE.tmp.$$"
   curl -fsSL --connect-timeout 10 "$REPO_URL/INDEX.txt" -o "$tmp"
+  if ! verify_index_sig "$tmp"; then
+    rm -f "$tmp"
+    exit 1
+  fi
   mv "$tmp" "$INDEX_FILE"
+  local count
   count=$(grep -cE '^[^#[:space:]]+\|' "$INDEX_FILE" || true)
-  echo "Synced $count package(s)."
+  if [ "$VERIFY_SIG" = "1" ]; then
+    echo "  [OK] Synced $count package(s) [Ed25519 verified]."
+  else
+    echo "  [OK] Synced $count package(s) [unsigned]."
+  fi
 }
 
 ensure_index() {
@@ -88,8 +145,8 @@ install_local_archive() {
     for dep in $(printf '%s' "$pdeps" | tr ',' ' '); do
       [ -n "$dep" ] || continue
       if ! is_installed "$dep"; then
-        echo "Resolving dependency: $dep"
-        install_pkg_name "$dep" $((depth + 1))
+        echo "  -> Resolving dependency: $dep"
+        install_pkg_name "$dep" $((depth + 1)) 0
       fi
     done
   fi
@@ -97,7 +154,7 @@ install_local_archive() {
   tmpfiles="$INSTALLED_DIR/$pname.files.tmp"
   unxz -dc "$pkgfile" | tar -tf - | sed 's|^\./||' | grep -vE '^(PKGINFO)?$' | grep -v '/$' > "$tmpfiles" || true
 
-  echo "Installing $pname ($pver)..."
+  echo "  -> Installing $pname ($pver)..."
   unxz -dc "$pkgfile" | tar -xf - -C /
   rm -f /PKGINFO
   mv "$tmpfiles" "$INSTALLED_DIR/$pname.files"
@@ -108,13 +165,14 @@ version=$pver
 depends=$pdeps
 desc=$pdesc
 EOF
-  echo "Installed $pname ($pver)."
+  echo "  [OK] Installed $pname ($pver)."
 }
 
 install_pkg_name() {
   local target="$1"
   local depth="${2:-0}"
-  local row r_ver r_sha r_deps r_file cur_ver dep dest actual_sha
+  local force_self="${3:-$REINSTALL}"
+  local row r_ver r_bytes r_sha r_deps r_file cur_ver dep dest actual_sha
   [ "$depth" -le 12 ] || { echo "Dependency cycle or depth exceeded (>12)!"; exit 1; }
 
   if [ -f "$target" ]; then
@@ -126,14 +184,15 @@ install_pkg_name() {
   [ -n "$row" ] || { echo "Package '$target' not found in index ($INDEX_FILE). Run 'zpkg update' first."; exit 1; }
 
   r_ver=$(printf '%s' "$row" | cut -d'|' -f2)
+  r_bytes=$(printf '%s' "$row" | cut -d'|' -f3)
   r_sha=$(printf '%s' "$row" | cut -d'|' -f4)
   r_deps=$(printf '%s' "$row" | cut -d'|' -f5)
   r_file=$(printf '%s' "$row" | cut -d'|' -f7)
 
-  if is_installed "$target"; then
+  if is_installed "$target" && [ "$force_self" != "1" ]; then
     cur_ver=$(installed_version "$target" || true)
     if [ "$cur_ver" = "$r_ver" ]; then
-      echo "$target ($r_ver) is already up to date."
+      echo "  [=] $target ($r_ver) is already up to date."
       return 0
     fi
   fi
@@ -142,14 +201,14 @@ install_pkg_name() {
     for dep in $(printf '%s' "$r_deps" | tr ',' ' '); do
       [ -n "$dep" ] || continue
       if ! is_installed "$dep"; then
-        echo "Resolving dependency: $dep"
-        install_pkg_name "$dep" $((depth + 1))
+        echo "  -> Resolving dependency: $dep"
+        install_pkg_name "$dep" $((depth + 1)) 0
       fi
     done
   fi
 
   dest="$CACHE_DIR/$r_file"
-  echo "Downloading $r_file ..."
+  printf "==> Downloading %s (%s)...\n" "$r_file" "$(human_size "$r_bytes")"
   curl -fL --connect-timeout 10 "$REPO_URL/packages/$r_file" -o "$dest.part"
   mv "$dest.part" "$dest"
 
@@ -161,27 +220,34 @@ install_pkg_name() {
     rm -f "$dest"
     exit 1
   fi
-  echo "Verified SHA-256 OK."
+  echo "  [OK] SHA-256 verified."
   install_local_archive "$dest" "$depth"
 }
 
 cmd_search() {
   ensure_index
-  q="${1:-}"
+  local q="${1:-}"
+  printf "%-20s %-10s %10s  %s\n" "PACKAGE" "VERSION" "SIZE" "DESCRIPTION"
+  printf "%-20s %-10s %10s  %s\n" "-------" "-------" "----" "-----------"
   awk -F'|' -v q="$q" -v instdir="$INSTALLED_DIR" '
+    function hsz(b) {
+      if (b >= 1048576) return sprintf("%.1f MiB", b/1048576);
+      if (b >= 1024) return sprintf("%.1f KiB", b/1024);
+      return sprintf("%d B", b);
+    }
     !/^#/ && NF >= 7 {
       if (q == "" || index(tolower($1), tolower(q)) > 0 || index(tolower($6), tolower(q)) > 0) {
         marker = ""
         cmd = "test -f \"" instdir "/" $1 ".info\""
         if (system(cmd) == 0) marker = " [installed]"
-        printf "%-20s %-10s %8s B  %s%s\n", $1, $2, $3, $6, marker
+        printf "%-20s %-10s %10s  %s%s\n", $1, $2, hsz($3), $6, marker
       }
     }
   ' "$INDEX_FILE"
 }
 
 cmd_list() {
-  found=0
+  local found=0 f n v d
   for f in "$INSTALLED_DIR"/*.info; do
     [ -f "$f" ] || continue
     found=1
@@ -194,7 +260,7 @@ cmd_list() {
 }
 
 cmd_info() {
-  pkg="${1:-}"
+  local pkg="${1:-}" row
   [ -n "$pkg" ] || { echo "Usage: zpkg info <pkg>"; exit 1; }
   if is_installed "$pkg"; then
     echo "=== Installed ==="
@@ -204,9 +270,10 @@ cmd_info() {
     row=$(lookup_index "$pkg" || true)
     if [ -n "$row" ]; then
       echo "=== Repository ==="
-      printf "name=%s\nversion=%s\nsize=%s bytes\nsha256=%s\ndepends=%s\ndesc=%s\nfile=%s\n" \
+      printf "name=%s\nversion=%s\nsize=%s (%s bytes)\nsha256=%s\ndepends=%s\ndesc=%s\nfile=%s\n" \
         "$(printf '%s' "$row" | cut -d'|' -f1)" \
         "$(printf '%s' "$row" | cut -d'|' -f2)" \
+        "$(human_size "$(printf '%s' "$row" | cut -d'|' -f3)")" \
         "$(printf '%s' "$row" | cut -d'|' -f3)" \
         "$(printf '%s' "$row" | cut -d'|' -f4)" \
         "$(printf '%s' "$row" | cut -d'|' -f5)" \
@@ -217,7 +284,7 @@ cmd_info() {
 }
 
 cmd_remove() {
-  pkg="${1:-}"
+  local pkg="${1:-}" rel
   [ -n "$pkg" ] || { echo "Usage: zpkg remove <pkg>"; exit 1; }
   is_installed "$pkg" || { echo "Package '$pkg' is not installed."; exit 1; }
   if [ -f "$INSTALLED_DIR/$pkg.files" ]; then
@@ -234,7 +301,7 @@ cmd_remove() {
 
 cmd_upgrade() {
   cmd_update
-  upgraded=0
+  local upgraded=0 f n v row rv
   for f in "$INSTALLED_DIR"/*.info; do
     [ -f "$f" ] || continue
     n=$(awk -F'=' '$1=="name"{print $2; exit}' "$f")
@@ -243,12 +310,12 @@ cmd_upgrade() {
     [ -n "$row" ] || continue
     rv=$(printf '%s' "$row" | cut -d'|' -f2)
     if [ "$v" != "$rv" ]; then
-      echo "Upgrading $n: $v -> $rv"
-      install_pkg_name "$n" 0
+      echo "==> Upgrading $n: $v -> $rv"
+      install_pkg_name "$n" 0 1
       upgraded=$((upgraded + 1))
     fi
   done
-  [ "$upgraded" -gt 0 ] || echo "All installed packages are up to date."
+  [ "$upgraded" -gt 0 ] || echo "  [=] All installed packages are up to date."
 }
 
 cmd="${1:-}"
@@ -260,10 +327,19 @@ case "$cmd" in
   list) cmd_list ;;
   info) cmd_info "${2:-}" ;;
   install)
-    [ -n "${2:-}" ] || { echo "Usage: zpkg install <pkg|file.zpkg>"; exit 1; }
     shift
-    for target in "$@"; do
-      install_pkg_name "$target" 0
+    targets=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --reinstall|-f) REINSTALL="1"; shift ;;
+        --no-verify) VERIFY_SIG="0"; shift ;;
+        --yes|-y) AUTO_YES="1"; shift ;;
+        *) targets="$targets $1"; shift ;;
+      esac
+    done
+    [ -n "$targets" ] || { echo "Usage: zpkg install <pkg|file.zpkg>"; exit 1; }
+    for target in $targets; do
+      install_pkg_name "$target" 0 "$REINSTALL"
     done
     ;;
   upgrade) cmd_upgrade ;;

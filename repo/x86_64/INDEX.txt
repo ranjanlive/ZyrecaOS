@@ -1,14 +1,28 @@
 # ZyrecaOS x86_64 Package Index (os.zyreca.com)
 # Format: name|version|bytes|sha256|depends|desc|filename
-htop|3.5.3|237020|6790e73389de1b5cc3b2a7c1f9df42d7509aab85cd7ff2165dc10ba0fced717b||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
-zyreca-fw-amdgpu|2026.12|25543036|8c9e51f8e22f6f0e3693038ea9972dffef3763b2892c25979c69e2f666c31bba||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg
-python3|3.13.2|21675980|107d38edc5051152bad79ea37b2f58abb6300bb3f9eefdc22be27d7ed25474aa|musl-libc|Python 3.13 runtime, SSL/TLS, sqlite3, pip & venv|python3-3.13.2-x86_64.zpkg
-musl-libc|1.2.5|385532|b1a6f8a44696849847b4d681ef5a457c3f373fd47a59bc3840fd665382231aff||Dynamic musl 1.2.5 C runtime & ld-musl loader|musl-libc-1.2.5-x86_64.zpkg
-libstdc++|14.2.0|533028|f9e6ba025332bbc316bd2702e9eded23b341e820b3b665d00ca770a825a5ac37|musl-libc|GCC 14.2.0 shared C++ & libgcc runtime libraries|libstdc++-14.2.0-x86_64.zpkg
-musl-dev|1.2.5|2738828|20ea100eb68f1c8bd1cfc1ed02b2623a3e1a2c157db23a655956c78e503c5a81|musl-libc|musl 1.2.5 + Linux 7.3.7 UAPI headers & static C libs|musl-dev-1.2.5-x86_64.zpkg
-binutils|2.44|1683640|c4d8d85c2ba2a04d627e8f25383d65388f50aa371587e03b02d7f8504e5ce28b|musl-libc|GNU Binutils 2.44 assembler, linker & ELF tools|binutils-2.44-x86_64.zpkg
-make|4.4.1|94192|e01c9263ae5e7001b3172eec02047855d49bcd85b6fb2bf242c8657c4b1963bc|musl-libc|GNU Make 4.4.1 build automation tool|make-4.4.1-x86_64.zpkg
-gcc|14.2.0|11529000|0b494c9c2294706a35df767ea7053a82a6f2f3e9c046252d025529ad3ae25c0a|binutils,musl-dev|GNU C Compiler (GCC 14.2.0) for ZyrecaOS|gcc-14.2.0-x86_64.zpkg
-g++|14.2.0|11954408|f2d0048bf014bbc5d2ece3a1f795957cfced8dcb9cdfde42e3349317a46a7aeb|gcc,libstdc++|GNU C++ Compiler (G++ 14.2.0 + STL headers)|g++-14.2.0-x86_64.zpkg
-dev-essentials|0.4.2|312|3e8604aac73911b6e7dde05f54190464cbc3f6affd6ad66903cec48cb6962264|gcc,g++,make|Complete C/C++ build suite (gcc, g++, binutils, make, musl-dev)|dev-essentials-0.4.2-x86_64.zpkg
-zyreca-tools|0.4.4|63792|0644a69335476c3af948cb6e92ab5f09091a6c4e1572f35081dfcf122d7a2b29||ZyrecaOS CLI tools, multi-user, C sudo & admin poweroff/reboot|zyreca-tools-0.4.4-x86_64.zpkg
+alsa-utils|1.2.13|1433448|6faa7d03610aa6611f22c3ee22007b47c74ba419a20eacfd9d0af1705d489639|musl-libc|ALSA sound library & utilities (aplay, arecord, amixer, alsamixer, alsactl)|alsa-utils-1.2.13-x86_64.zpkg
+bash|5.2.37|443176|aea611354c40fbb6ec7b8599fcf39bff75fb21fc38d5f9561f406ee7ad762aca|musl-libc|GNU Bourne-Again SHell (interactive & scripting)|bash-5.2.37-x86_64.zpkg
+binutils|2.44|1682736|3fe2c327ba8590629a52035abae19af7437882135a52fc58c4e50c111ed9c2e3|musl-libc|GNU Binutils 2.44 assembler, linker & ELF tools|binutils-2.44-x86_64.zpkg
+dev-essentials|0.4.2|292|0a93ad301641661d3c629580fe37ace80e4cc4ba520f9cc7d13f1a5a814c5015|gcc,g++,make|Complete C/C++ build suite (gcc, g++, binutils, make, musl-dev)|dev-essentials-0.4.2-x86_64.zpkg
+ethtool|6.11|140840|3a050c588485cbefc8323f1169455bedcaa6286ad91fb22b5b4ca88b80f8738d|musl-libc|Ethernet link, PHY, speed & driver diagnostics tool|ethtool-6.11-x86_64.zpkg
+g++|14.2.0|11958236|8268b0754d7f330104f3e4a8254d19f6e3169c1007641d8a430ec2b4f92d4500|gcc,libstdc++|GNU C++ Compiler (G++ 14.2.0 + STL headers)|g++-14.2.0-x86_64.zpkg
+gcc|14.2.0|11538224|916b4354b7ce6b8c84ea0080f908b5683451dbf5f868246ad67bd835ec481883|binutils,musl-dev|GNU C Compiler (GCC 14.2.0) for ZyrecaOS|gcc-14.2.0-x86_64.zpkg
+libstdc++|14.2.0|533284|9142dd088665f58adbace3937521635da748672d7a51f96e278e0056b9e7f764|musl-libc|GCC 14.2.0 shared C++ & libgcc runtime libraries|libstdc++-14.2.0-x86_64.zpkg
+make|4.4.1|94172|e61dbd9c7f14bcb570fd1291d402ddec76d3454f8e29908da84f86a634e7b576|musl-libc|GNU Make 4.4.1 build automation tool|make-4.4.1-x86_64.zpkg
+musl-dev|1.2.5|2739128|3dba45ccdde822e9f64f9a97494e3935c55ab42488e386d376b5b8b4a37db8f8|musl-libc|musl 1.2.5 + Linux 7.3.7 UAPI headers & static C libs|musl-dev-1.2.5-x86_64.zpkg
+musl-libc|1.2.5|386360|47afe10d00a6d555d36006386f8ea790455683cebf284593cfb80c64b10a6dd4||Dynamic musl 1.2.5 C runtime & ld-musl loader|musl-libc-1.2.5-x86_64.zpkg
+python3|3.13.2|21684728|f3ce9a828541b9fc655012681ccf49090f4f0ac5a40bfb766866f8937ddbfe1e|musl-libc|Python 3.13 runtime, SSL/TLS, sqlite3, pip & venv|python3-3.13.2-x86_64.zpkg
+rsync|3.4.1|196836|6881b10ab177ae3f23121cca1f0706b984dbba536ce41c99a759c99d99de6d96|musl-libc|Fast incremental remote & local file synchronization tool|rsync-3.4.1-x86_64.zpkg
+tmux|3.5a|365840|5b9e5e32d21da1e782d747ff9c19099db5d48001d2b033fda1a8a7ef8dcc015d|musl-libc|Terminal multiplexer with 256-color terminfo|tmux-3.5a-x86_64.zpkg
+tree|2.2.1|24136|a6d65151b9f58efee0fbca0febbb338178747262c39e793a98b3805db26a7084|musl-libc|Recursive colored directory listing tool|tree-2.2.1-x86_64.zpkg
+unzip|6.0|70536|6c843ac803a604d04b9ad4377b79515ad77fe95d7faad3db2211eec7571472ef|musl-libc|Info-ZIP UnZip 6.0 archive extractor|unzip-6.0-x86_64.zpkg
+usbutils|007|287984|c2b21994a57404ad897a6d4a0ec9bbdca055caf269c553bc8d48480eb756068a|musl-libc|USB device inspection tools (lsusb, usb-devices + usb.ids)|usbutils-007-x86_64.zpkg
+vim|9.1.1198|3347016|afd3fad8e5064f70002d374d2e454924810918efce4a745d7d57238d60b3e779|musl-libc|Vim 9.1 modal programmer text editor (UTF-8)|vim-9.1.1198-x86_64.zpkg
+htop|3.5.3|236936|d3deb2f2011f4585f5a04ebe945afece015f12ca923f8958dec202eb6cd9de2f||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
+zyreca-tools|0.5.0|68908|4cd802de39c08365125c371111816914c51857df1ccd501ba815fac4ca72e1ec||ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo|zyreca-tools-0.5.0-x86_64.zpkg
+zyreca-base|0.5.0|8411572|7274550d81fa01735c4b8ddbb9f17549e25337cffd1659ff9a8cb997520a58d6|zyreca-tools|ZyrecaOS base PID 1, BusyBox, OpenSSL 3.6.5, musl libs & shell defaults|zyreca-base-0.5.0-x86_64.zpkg
+zyreca-kernel|7.3.7|16385040|6eef270eb04f472241f3837182727d0005339d3878ec2150f669b17d4b19a010||ZyrecaOS Linux 7.3.7 universal kernel + Stage-1 initramfs|zyreca-kernel-7.3.7-x86_64.zpkg
+zyreca-fw-amdgpu|2026.12|25542132|cf111cfa86c4f2c275f59da76c7546bfd2269d47326f532ee3fdee705cf0f0fa||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg
+git|2.49.0|3102528|18e21740fa5d50637aefea5c3d400f4984d699be5af423057d57c3396ee17432|musl-libc|Git 2.49.0 distributed VCS with OpenSSL 3.6.5 HTTPS|git-2.49.0-x86_64.zpkg
+pciutils|3.13.0|362748|147db8d4a25db6db811a90f323f2ce1cf7b089dd6c230fc072de708bacb1b9a1|musl-libc|PCI bus inspection tools (lspci, setpci + pci.ids)|pciutils-3.13.0-x86_64.zpkg
+rfkill|2.42.4|42624|dbd0da9161cf49c2a2368556cbb9c97c1138f7e1bc840f523c6904a6440b9672|musl-libc|Linux RF switch tool for Wi-Fi and Bluetooth radios|rfkill-2.42.4-x86_64.zpkg

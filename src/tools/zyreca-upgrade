@@ -1,0 +1,300 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+MODE="auto"
+TARGET_DISK=""
+FROM_DIR=""
+FROM_ISO=""
+REINSTALL=0
+NO_KERNEL=0
+DRY_RUN=0
+AUTO_YES=0
+REPO_ARG=""
+
+usage() {
+  cat << 'EOF'
+zyreca-upgrade - In-Place ZyrecaOS System Upgrader (os.zyreca.com)
+
+Usage:
+  zyreca-upgrade                         Upgrade installed system online via signed zpkg
+  zyreca-upgrade --target /dev/sdX       Upgrade installed SSD from current Live USB (/mnt/sq)
+  zyreca-upgrade --from-iso /path.iso --target /dev/sdX
+                                         Upgrade installed SSD from an ISO image
+  zyreca-upgrade --from-dir /mnt/sq      Sync base OS files from an extracted rootfs tree
+
+Options:
+  --online                 Force online zpkg upgrade (zyreca-tools, zyreca-base, zyreca-kernel)
+  --target <dev_or_dir>    Target disk (/dev/sda, /dev/nvme0n1, /dev/vda) or mounted root dir
+  --from-iso <iso_file>    Use squashfs & kernel from a ZyrecaOS .iso file
+  --from-dir <dir>         Use system tree directory (e.g. /mnt/sq)
+  --repo <url>             Override zpkg repo URL for online upgrade
+  --reinstall              Reinstall zyreca-base / zyreca-kernel even if versions match
+  --no-kernel              Skip kernel/initramfs update
+  --dry-run                Print what would be updated without making changes
+  --yes, -y                Skip confirmation prompts
+
+Preserved user state (NEVER overwritten):
+  /home, /root, /etc/passwd, /etc/shadow, /etc/group, /etc/sudoers,
+  /etc/hostname, /etc/hosts, /etc/fstab, /etc/wpa_supplicant.conf,
+  /etc/dropbear, /etc/zyreca/services.conf, /var/lib/zpkg
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --online) MODE="online"; shift ;;
+    --target|--disk) TARGET_DISK="${2:-}"; MODE="offline"; shift 2 ;;
+    --from-iso) FROM_ISO="${2:-}"; MODE="offline"; shift 2 ;;
+    --from-dir) FROM_DIR="${2:-}"; MODE="offline"; shift 2 ;;
+    --repo) REPO_ARG="${2:-}"; shift 2 ;;
+    --reinstall|-f) REINSTALL=1; shift ;;
+    --no-kernel) NO_KERNEL=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --yes|-y) AUTO_YES=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1"; usage; exit 1 ;;
+  esac
+done
+
+require_root() {
+  if [ "$(id -u)" != "0" ]; then
+    echo "Permission denied: run as root or via 'sudo zyreca-upgrade ...'"
+    exit 1
+  fi
+}
+
+part_dev() {
+  case "$1" in
+    *[0-9]) echo "${1}p${2}" ;;
+    *) echo "${1}${2}" ;;
+  esac
+}
+
+refresh_efi_on_root() {
+  local root_mnt="$1"
+  local efi_src="$root_mnt/usr/share/zyreca-boot/BOOTX64.EFI"
+  [ -f "$efi_src" ] || efi_src="/usr/share/zyreca-boot/BOOTX64.EFI"
+  [ -f "$efi_src" ] || return 0
+
+  if [ -d "$root_mnt/boot/efi/EFI/BOOT" ]; then
+    cp "$efi_src" "$root_mnt/boot/efi/EFI/BOOT/BOOTX64.EFI"
+    [ -d "$root_mnt/boot/efi/EFI/ZyrecaOS" ] || mkdir -p "$root_mnt/boot/efi/EFI/ZyrecaOS"
+    cp "$efi_src" "$root_mnt/boot/efi/EFI/ZyrecaOS/grubx64.efi"
+    echo "  [OK] Refreshed UEFI bootloader (BOOTX64.EFI / grubx64.efi)"
+  fi
+}
+
+ROOT_FS=$(awk '$2 == "/" { print $3; exit }' /proc/mounts 2>/dev/null || echo "unknown")
+
+if [ "$MODE" = "auto" ]; then
+  if [ "$ROOT_FS" = "overlay" ]; then
+    echo "Notice: You are booted in Live ISO mode (RAM OverlayFS)."
+    echo "  * To upgrade an installed SSD from this Live USB, run:"
+    echo "      sudo zyreca-upgrade --target /dev/sdX   (e.g. /dev/sda or /dev/nvme0n1)"
+    echo "  * To force live RAM package upgrade instead, run:"
+    echo "      sudo zyreca-upgrade --online"
+    exit 1
+  fi
+  MODE="online"
+fi
+
+echo "================================================================"
+echo "  ZyrecaOS In-Place System Upgrader (os.zyreca.com)"
+echo "================================================================"
+
+if [ "$MODE" = "online" ]; then
+  require_root
+  ZPKG_ARGS=""
+  [ -n "$REPO_ARG" ] && ZPKG_ARGS="--repo $REPO_ARG"
+  RE_FLAG=""
+  [ "$REINSTALL" = "1" ] && RE_FLAG="--reinstall"
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "[dry-run] Would run: zpkg $ZPKG_ARGS update"
+    echo "[dry-run] Would install/upgrade: zyreca-tools zyreca-base $( [ "$NO_KERNEL" != "1" ] && echo zyreca-kernel )"
+    echo "[dry-run] Would run: zpkg $ZPKG_ARGS upgrade"
+    echo "[dry-run] Protected paths untouched: /home /root /etc/passwd /etc/shadow /etc/group /etc/sudoers /etc/hostname /etc/fstab /etc/wpa_supplicant.conf /etc/zyreca/services.conf"
+    exit 0
+  fi
+
+  if [ "$AUTO_YES" != "1" ]; then
+    printf "Proceed with online in-place upgrade of ZyrecaOS? [Y/n]: "
+    IFS= read -r ans
+    case "$ans" in
+      n|N|no|NO) echo "Cancelled."; exit 0 ;;
+    esac
+  fi
+
+  echo "1/4 Syncing signed package index..."
+  # shellcheck disable=SC2086
+  zpkg $ZPKG_ARGS update
+
+  echo "2/4 Upgrading core tools & base system (preserving user accounts, configs, /home)..."
+  # shellcheck disable=SC2086
+  zpkg $ZPKG_ARGS install $RE_FLAG zyreca-tools zyreca-base
+
+  if [ "$NO_KERNEL" != "1" ]; then
+    echo "3/4 Upgrading Linux kernel & initramfs (preserving /boot/grub/grub.cfg & UUIDs)..."
+    # shellcheck disable=SC2086
+    zpkg $ZPKG_ARGS install $RE_FLAG zyreca-kernel || echo "Warning: zyreca-kernel not in repo; skipped."
+    refresh_efi_on_root ""
+  else
+    echo "3/4 Skipping kernel upgrade (--no-kernel)."
+  fi
+
+  echo "4/4 Upgrading outdated installed zpkg packages..."
+  # shellcheck disable=SC2086
+  zpkg $ZPKG_ARGS upgrade
+
+  sync
+  echo ""
+  echo "================================================================"
+  echo "  ZyrecaOS online upgrade complete!"
+  echo "  Protected data preserved: /home, users, passwords, Wi-Fi, fstab."
+  echo "  Reboot when ready with: reboot"
+  echo "================================================================"
+  exit 0
+fi
+
+# Offline / Live-to-SSD / ISO-to-SSD mode
+require_root
+
+MNT_ISO_TMP=""
+MNT_SQ_TMP=""
+MNT_TGT_TMP=""
+MOUNTED_EFI=0
+
+cleanup() {
+  if [ "$MOUNTED_EFI" = "1" ] && [ -n "$MNT_TGT_TMP" ]; then
+    umount "$MNT_TGT_TMP/boot/efi" 2>/dev/null || true
+  fi
+  [ -n "$MNT_TGT_TMP" ] && umount "$MNT_TGT_TMP" 2>/dev/null && rmdir "$MNT_TGT_TMP" 2>/dev/null || true
+  [ -n "$MNT_SQ_TMP" ] && umount "$MNT_SQ_TMP" 2>/dev/null && rmdir "$MNT_SQ_TMP" 2>/dev/null || true
+  [ -n "$MNT_ISO_TMP" ] && umount "$MNT_ISO_TMP" 2>/dev/null && rmdir "$MNT_ISO_TMP" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+SRC_BOOT="/mnt/iso/boot"
+if [ -n "$FROM_ISO" ]; then
+  [ -f "$FROM_ISO" ] || { echo "ISO not found: $FROM_ISO"; exit 1; }
+  MNT_ISO_TMP="/tmp/zyreca_upg_iso.$$"
+  MNT_SQ_TMP="/tmp/zyreca_upg_sq.$$"
+  mkdir -p "$MNT_ISO_TMP" "$MNT_SQ_TMP"
+  mount -o loop,ro "$FROM_ISO" "$MNT_ISO_TMP"
+  mount -t squashfs -o loop,ro "$MNT_ISO_TMP/live/filesystem.squashfs" "$MNT_SQ_TMP"
+  FROM_DIR="$MNT_SQ_TMP"
+  SRC_BOOT="$MNT_ISO_TMP/boot"
+fi
+
+if [ -z "$FROM_DIR" ]; then
+  if [ -d /mnt/sq/bin ] && [ -x /mnt/sq/sbin/init ]; then
+    FROM_DIR="/mnt/sq"
+  else
+    echo "Error: No source tree found (/mnt/sq missing). Pass --from-iso or --from-dir."
+    exit 1
+  fi
+fi
+
+TGT_ROOT=""
+TGT_DISK=""
+if [ -z "$TARGET_DISK" ]; then
+  if [ "$ROOT_FS" != "overlay" ]; then
+    TGT_ROOT="/"
+  else
+    AUTO_DEV=$(blkid -L ZYRECA_ROOT 2>/dev/null || true)
+    [ -n "$AUTO_DEV" ] || { echo "Error: Specify installed target via --target /dev/sdX"; exit 1; }
+    TARGET_DISK="$AUTO_DEV"
+  fi
+fi
+
+if [ -n "$TARGET_DISK" ]; then
+  if [ -d "$TARGET_DISK" ]; then
+    TGT_ROOT="$TARGET_DISK"
+  elif [ -b "$TARGET_DISK" ]; then
+    if [ -b "$(part_dev "$TARGET_DISK" 3)" ]; then
+      TGT_DISK="$TARGET_DISK"
+      ROOT_PART="$(part_dev "$TARGET_DISK" 3)"
+      EFI_PART="$(part_dev "$TARGET_DISK" 2)"
+    else
+      ROOT_PART="$TARGET_DISK"
+      EFI_PART=""
+    fi
+    MNT_TGT_TMP="/tmp/zyreca_upg_tgt.$$"
+    mkdir -p "$MNT_TGT_TMP"
+    mount "$ROOT_PART" "$MNT_TGT_TMP"
+    TGT_ROOT="$MNT_TGT_TMP"
+    if [ -n "$EFI_PART" ] && [ -b "$EFI_PART" ]; then
+      mkdir -p "$TGT_ROOT/boot/efi"
+      if mount -t vfat "$EFI_PART" "$TGT_ROOT/boot/efi" 2>/dev/null; then
+        MOUNTED_EFI=1
+      fi
+    fi
+  else
+    echo "Error: Invalid target '$TARGET_DISK' (not a block device or directory)."
+    exit 1
+  fi
+fi
+
+echo "  Source tree:   $FROM_DIR"
+echo "  Target root:   $TGT_ROOT"
+echo "  Kernel update: $( [ "$NO_KERNEL" = "1" ] && echo no || echo yes )"
+echo "  Preserved:     /home, /root, /etc/{passwd,shadow,group,sudoers,hostname,hosts,fstab,wpa_supplicant.conf,dropbear,zyreca/services.conf}, /var/lib/zpkg"
+echo ""
+
+if [ "$DRY_RUN" = "1" ]; then
+  echo "[dry-run] Would sync /bin, /sbin, /lib, /usr and stateless /etc defaults into $TGT_ROOT."
+  exit 0
+fi
+
+if [ "$AUTO_YES" != "1" ]; then
+  printf "Apply in-place upgrade onto %s? [Y/n]: " "$TGT_ROOT"
+  IFS= read -r ans
+  case "$ans" in
+    n|N|no|NO) echo "Cancelled."; exit 0 ;;
+  esac
+fi
+
+echo "1/3 Updating system binaries, libraries, modules & firmware (/bin /sbin /lib /usr)..."
+for d in bin sbin lib usr; do
+  [ -d "$FROM_DIR/$d" ] || continue
+  mkdir -p "$TGT_ROOT/$d"
+  cp -a "$FROM_DIR/$d/." "$TGT_ROOT/$d/"
+done
+
+echo "2/3 Refreshing stateless /etc system defaults (preserving all user & host config)..."
+for f in etc/os-release etc/profile etc/skel/.profile etc/busybox.conf etc/nsswitch.conf \
+         etc/zpkg/repo.conf etc/zpkg/zyreca-repo.pub etc/zyreca/shinit.sh \
+         etc/ld-musl-x86_64.path etc/ssl/certs/ca-certificates.crt; do
+  if [ -e "$FROM_DIR/$f" ]; then
+    mkdir -p "$TGT_ROOT/$(dirname "$f")"
+    cp -a "$FROM_DIR/$f" "$TGT_ROOT/$f"
+  fi
+done
+[ -e "$FROM_DIR/etc/ssl/cert.pem" ] && cp -a "$FROM_DIR/etc/ssl/cert.pem" "$TGT_ROOT/etc/ssl/cert.pem"
+[ -d "$FROM_DIR/etc/modprobe.d" ] && mkdir -p "$TGT_ROOT/etc/modprobe.d" && cp -a "$FROM_DIR/etc/modprobe.d/." "$TGT_ROOT/etc/modprobe.d/"
+
+if [ "$NO_KERNEL" != "1" ] && [ -f "$SRC_BOOT/vmlinuz-7.3.7-universal" ] && [ -f "$SRC_BOOT/initramfs.cpio.gz" ]; then
+  echo "3/3 Updating kernel, initramfs & bootloaders..."
+  mkdir -p "$TGT_ROOT/boot"
+  cp "$SRC_BOOT/vmlinuz-7.3.7-universal" "$TGT_ROOT/boot/"
+  cp "$SRC_BOOT/initramfs.cpio.gz" "$TGT_ROOT/boot/"
+  refresh_efi_on_root "$TGT_ROOT"
+  if [ -n "$TGT_DISK" ] && [ -x "$TGT_ROOT/sbin/zyreca-bios-boot" ]; then
+    P1=$(part_dev "$TGT_DISK" 1)
+    BIOS_START=$(cat "/sys/class/block/$(basename "$P1")/start" 2>/dev/null || echo "2048")
+    "$TGT_ROOT/sbin/zyreca-bios-boot" "$TGT_DISK" \
+      "$TGT_ROOT/usr/share/zyreca-boot/boot.img" \
+      "$TGT_ROOT/usr/share/zyreca-boot/core.img" "$BIOS_START" >/dev/null 2>&1 || true
+    echo "  [OK] Refreshed Legacy BIOS core.img"
+  fi
+else
+  echo "3/3 Skipped kernel update."
+fi
+
+sync
+echo ""
+echo "================================================================"
+echo "  ZyrecaOS offline upgrade complete on $TGT_ROOT!"
+echo "  Protected data preserved: /home, users, passwords, Wi-Fi, fstab."
+echo "================================================================"

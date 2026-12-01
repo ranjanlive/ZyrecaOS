@@ -23,7 +23,7 @@ rm -rf "$ROOTFS" "$SQ_ROOT" "$ISO_DIR"
 
 echo "=== 1. Compiling custom static C PID 1 binaries & linting shell tools ==="
 make -C "$INIT_SRC" OUT_DIR="$INIT_BIN"
-for sh_tool in "$TOOLS_DIR/zyreca-net" "$TOOLS_DIR/zyreca-wifi" "$TOOLS_DIR/zyreca-part" "$TOOLS_DIR/zyreca-install" "$TOOLS_DIR/zyreca-power" "$TOOLS_DIR/zyreca-user" "$TOOLS_DIR/zpkg"; do
+for sh_tool in "$TOOLS_DIR/zyreca-net" "$TOOLS_DIR/zyreca-wifi" "$TOOLS_DIR/zyreca-part" "$TOOLS_DIR/zyreca-install" "$TOOLS_DIR/zyreca-power" "$TOOLS_DIR/zyreca-user" "$TOOLS_DIR/zyreca-info" "$TOOLS_DIR/zyreca-upgrade" "$TOOLS_DIR/zpkg"; do
   [ -f "$sh_tool" ] && "$BUSYBOX_BIN" sh -n "$sh_tool"
 done
 
@@ -57,7 +57,7 @@ echo "=== 2. Building ZyrecaOS Stage-2 RootFS (all 6,082 modules + BusyBox 1.38.
 populate_busybox_root "$SQ_ROOT" 1
 chmod 4755 "$SQ_ROOT/bin/busybox"
 ln -sf /bin/busybox "$SQ_ROOT/sbin/getty"
-mkdir -p "$SQ_ROOT"/{home,etc/skel,etc/ssl/certs,etc/dropbear,etc/modprobe.d,etc/zyreca,etc/zpkg,var/log,var/lib/zpkg/installed,var/cache/zpkg,lib/firmware,usr/share/zyreca-boot,usr/share/terminfo}
+mkdir -p "$SQ_ROOT"/{home,etc/skel,etc/ssl/certs,etc/dropbear,etc/modprobe.d,etc/zyreca,etc/zpkg,var/log,var/lib/zpkg/installed,var/cache/zpkg,lib/firmware,usr/local/bin,usr/local/sbin,usr/share/zyreca-boot,usr/share/terminfo}
 chmod 755 "$SQ_ROOT/home"
 cp "$INIT_BIN/init" "$SQ_ROOT/sbin/init"
 cp "$INIT_BIN/osctl" "$SQ_ROOT/bin/osctl"
@@ -90,12 +90,25 @@ EOF
     ln -sf libstdc++.so.6.0.33 "$SQ_ROOT/usr/lib/libstdc++.so.6"
     ln -sf libstdc++.so.6.0.33 "$SQ_ROOT/usr/lib/libstdc++.so"
   fi
+  if [ -f "$USERLAND_DIR/dynlibs/libz.so.1.4" ]; then
+    cp -L "$USERLAND_DIR/dynlibs/libz.so.1.4" "$SQ_ROOT/usr/lib/libz.so.1.4"
+    ln -sf libz.so.1.4 "$SQ_ROOT/usr/lib/libz.so.1"
+    ln -sf libz.so.1.4 "$SQ_ROOT/usr/lib/libz.so"
+  fi
+  for olib in libcrypto.so.3 libssl.so.3; do
+    if [ -f "$USERLAND_DIR/dynlibs/$olib" ]; then
+      cp -L "$USERLAND_DIR/dynlibs/$olib" "$SQ_ROOT/usr/lib/$olib"
+      chmod 755 "$SQ_ROOT/usr/lib/$olib"
+    fi
+  done
+  ln -sf libcrypto.so.3 "$SQ_ROOT/usr/lib/libcrypto.so"
+  ln -sf libssl.so.3 "$SQ_ROOT/usr/lib/libssl.so"
 fi
 
 for b in wpa_supplicant iw; do
   [ -x "$USERLAND_DIR/$b" ] && cp "$USERLAND_DIR/$b" "$SQ_ROOT/usr/sbin/$b" && chmod +x "$SQ_ROOT/usr/sbin/$b"
 done
-for b in wpa_cli wpa_passphrase curl dropbearmulti nano; do
+for b in wpa_cli wpa_passphrase curl dropbearmulti nano openssl; do
   [ -x "$USERLAND_DIR/$b" ] && cp "$USERLAND_DIR/$b" "$SQ_ROOT/usr/bin/$b" && chmod +x "$SQ_ROOT/usr/bin/$b"
 done
 if [ -d "$WORK/musl_sysroot/share/terminfo" ]; then
@@ -134,6 +147,8 @@ fi
 [ -f "$TOOLS_DIR/zyreca-install" ] && cp "$TOOLS_DIR/zyreca-install" "$SQ_ROOT/bin/zyreca-install" && chmod +x "$SQ_ROOT/bin/zyreca-install"
 [ -f "$TOOLS_DIR/zyreca-power" ] && cp "$TOOLS_DIR/zyreca-power" "$SQ_ROOT/bin/zyreca-power" && chmod +x "$SQ_ROOT/bin/zyreca-power"
 [ -f "$TOOLS_DIR/zyreca-user" ] && cp "$TOOLS_DIR/zyreca-user" "$SQ_ROOT/bin/zyreca-user" && chmod +x "$SQ_ROOT/bin/zyreca-user"
+[ -f "$TOOLS_DIR/zyreca-info" ] && cp "$TOOLS_DIR/zyreca-info" "$SQ_ROOT/bin/zyreca-info" && chmod +x "$SQ_ROOT/bin/zyreca-info"
+[ -f "$TOOLS_DIR/zyreca-upgrade" ] && cp "$TOOLS_DIR/zyreca-upgrade" "$SQ_ROOT/bin/zyreca-upgrade" && chmod +x "$SQ_ROOT/bin/zyreca-upgrade"
 [ -f "$TOOLS_DIR/zpkg" ] && cp "$TOOLS_DIR/zpkg" "$SQ_ROOT/bin/zpkg" && chmod +x "$SQ_ROOT/bin/zpkg"
 
 # Clean poweroff/reboot/halt wrappers routing through PID 1 (works for root + wheel admins)
@@ -159,9 +174,15 @@ ln -sf /sbin/poweroff "$SQ_ROOT/bin/halt"
 ln -sf /sbin/reboot "$SQ_ROOT/bin/reboot"
 
 cat > "$SQ_ROOT/etc/zpkg/repo.conf" << 'EOF'
-# ZyrecasOS Package Repository Configuration
+# ZyrecaOS Package Repository Configuration (os.zyreca.com)
 REPO_URL=https://os.zyreca.com/repo/x86_64
+VERIFY_SIG=1
+PUBKEY_FILE=/etc/zpkg/zyreca-repo.pub
 EOF
+if [ -f /mnt/g/CustomOS-Research/src/zpkg/zyreca-repo.pub ]; then
+  cp /mnt/g/CustomOS-Research/src/zpkg/zyreca-repo.pub "$SQ_ROOT/etc/zpkg/zyreca-repo.pub"
+  chmod 644 "$SQ_ROOT/etc/zpkg/zyreca-repo.pub"
+fi
 
 cat << 'EOF' > "$SQ_ROOT/etc/zyreca/services.conf"
 # ZyrecaOS Service Configuration (os.zyreca.com)
@@ -189,10 +210,11 @@ cp /usr/lib/grub/i386-pc/boot.img "$SQ_ROOT/usr/share/zyreca-boot/boot.img"
 echo "zyreca" > "$SQ_ROOT/etc/hostname"
 cat << 'EOF' > "$SQ_ROOT/etc/os-release"
 NAME="ZyrecaOS"
-VERSION="0.4 (Linux 7.3.7-universal)"
+VERSION="0.5 (Linux 7.3.7-universal)"
+VERSION_ID="0.5"
 ID=zyreca
 HOME_URL="https://os.zyreca.com"
-PRETTY_NAME="ZyrecaOS 0.4 (os.zyreca.com) - Linux 7.3.7-universal"
+PRETTY_NAME="ZyrecaOS 0.5 (os.zyreca.com) - Linux 7.3.7-universal"
 EOF
 cat << 'EOF' > "$SQ_ROOT/etc/passwd"
 root:x:0:0:root:/root:/bin/sh
@@ -241,15 +263,60 @@ cat << 'EOF' > "$SQ_ROOT/etc/resolv.conf"
 nameserver 1.1.1.1
 nameserver 8.8.8.8
 EOF
-cat << 'EOF' > "$SQ_ROOT/etc/profile"
-export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+cat << 'EOF' > "$SQ_ROOT/etc/zyreca/shinit.sh"
+# Interactive BusyBox ash defaults (sourced on login and via $ENV)
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export TERM="${TERM:-linux}"
+export EDITOR="${EDITOR:-nano}"
+export PAGER="${PAGER:-less}"
+
+if [ -n "${HOME:-}" ] && [ -w "$HOME" ]; then
+  export HISTFILE="$HOME/.ash_history"
+  export HISTSIZE=500
+  export HISTFILESIZE=2000
+fi
+
+_uid=$(id -u 2>/dev/null || echo 1000)
 _u=$(id -un 2>/dev/null || echo user)
 _h=$(hostname 2>/dev/null || echo zyreca)
-export PS1="${_u}@${_h}:\\w\\$ "
-unset _u _h
-alias ll='ls -la'
+if [ "${TERM:-dumb}" != "dumb" ]; then
+  _e=$(printf '\033')
+  if [ "$_uid" = "0" ]; then
+    export PS1="\[${_e}[1;31m\]${_u}@${_h}\[${_e}[0m\]:\[${_e}[1;36m\]\w\[${_e}[0m\]# "
+  else
+    export PS1="\[${_e}[1;32m\]${_u}@${_h}\[${_e}[0m\]:\[${_e}[1;36m\]\w\[${_e}[0m\]\$ "
+  fi
+  unset _e
+else
+  export PS1="${_u}@${_h}:\w\$ "
+fi
+unset _uid _u _h
+
+alias ls='ls --color=auto'
+alias ll='ls -la --color=auto'
+alias la='ls -A --color=auto'
+alias grep='grep --color=auto'
+alias cls='clear'
+alias rst='reset'
 EOF
-cp "$SQ_ROOT/etc/profile" "$SQ_ROOT/etc/skel/.profile"
+
+cat << 'EOF' > "$SQ_ROOT/etc/profile"
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export TERM="${TERM:-linux}"
+export EDITOR="${EDITOR:-nano}"
+export PAGER="${PAGER:-less}"
+export ENV=/etc/zyreca/shinit.sh
+case "$-" in
+  *i*) [ -r /etc/zyreca/shinit.sh ] && . /etc/zyreca/shinit.sh ;;
+esac
+EOF
+
+cat << 'EOF' > "$SQ_ROOT/etc/skel/.profile"
+[ -r /etc/profile ] && . /etc/profile
+[ -n "${HOME:-}" ] && [ -w "$HOME" ] && touch "$HOME/.ash_history" 2>/dev/null || true
+EOF
+cp "$SQ_ROOT/etc/skel/.profile" "$SQ_ROOT/root/.profile"
+chmod 644 "$SQ_ROOT/etc/zyreca/shinit.sh" "$SQ_ROOT/etc/profile" "$SQ_ROOT/etc/skel/.profile" "$SQ_ROOT/root/.profile"
 cat << 'EOF' > "$SQ_ROOT/etc/modprobe.d/blacklist.conf"
 # Skip locked BIOS SPI flash and duplicate pcspkr probes on consumer laptops
 blacklist spi_nor

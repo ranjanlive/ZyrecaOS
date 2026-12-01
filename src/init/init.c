@@ -199,6 +199,54 @@ static void collect_modalias(const char *dir_path, int depth, AliasList *list) {
     closedir(d);
 }
 
+static void chmod_dev_subdir(const char *subdir, gid_t gid, mode_t mode) {
+    char dpath[128];
+    snprintf(dpath, sizeof(dpath), "/dev/%s", subdir);
+    chmod(dpath, 0755);
+    DIR *d = opendir(dpath);
+    if (!d) return;
+    struct dirent *ent;
+    char full[384];
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        snprintf(full, sizeof(full), "%s/%s", dpath, ent->d_name);
+        chown(full, 0, gid);
+        chmod(full, mode);
+    }
+    closedir(d);
+}
+
+static void apply_devnode_perm(const char *devname) {
+    if (!devname || devname[0] == '\0') return;
+    char path[256];
+    snprintf(path, sizeof(path), "/dev/%s", devname);
+    if (strncmp(devname, "snd/", 4) == 0) {
+        chown(path, 0, 11); /* audio */
+        chmod(path, 0660);
+    } else if (strncmp(devname, "dri/", 4) == 0 || strncmp(devname, "fb", 2) == 0) {
+        chown(path, 0, 12); /* video */
+        chmod(path, 0660);
+    } else if (strncmp(devname, "input/", 6) == 0) {
+        chown(path, 0, 13); /* input */
+        chmod(path, 0660);
+    } else if (strcmp(devname, "rfkill") == 0) {
+        chown(path, 0, 10); /* wheel */
+        chmod(path, 0664);
+    }
+}
+
+static void apply_device_permissions(void) {
+    chmod_dev_subdir("snd", 11, 0660);   /* audio */
+    chmod_dev_subdir("dri", 12, 0660);   /* video */
+    chmod_dev_subdir("input", 13, 0660); /* input */
+    for (int i = 0; i < 4; i++) {
+        char fb[32];
+        snprintf(fb, sizeof(fb), "fb%d", i);
+        apply_devnode_perm(fb);
+    }
+    apply_devnode_perm("rfkill");
+}
+
 static int run_hardware_coldplug(void) {
     AliasList list;
     memset(&list, 0, sizeof(list));
@@ -208,6 +256,7 @@ static int run_hardware_coldplug(void) {
         run_modprobe(list.items[i]);
         free(list.items[i]);
     }
+    apply_device_permissions();
     return list.count;
 }
 
@@ -475,6 +524,7 @@ static void handle_uevent_socket(int uevent_fd) {
         const char *subsystem = NULL;
         const char *modalias = NULL;
         const char *iface = NULL;
+        const char *devname = NULL;
 
         ssize_t pos = 0;
         while (pos < len) {
@@ -484,12 +534,16 @@ static void handle_uevent_socket(int uevent_fd) {
             else if (strncmp(line, "SUBSYSTEM=", 10) == 0) subsystem = line + 10;
             else if (strncmp(line, "MODALIAS=", 9) == 0) modalias = line + 9;
             else if (strncmp(line, "INTERFACE=", 10) == 0) iface = line + 10;
+            else if (strncmp(line, "DEVNAME=", 8) == 0) devname = line + 8;
             pos += (ssize_t)slen + 1;
         }
 
         if (action && (strcmp(action, "add") == 0 || strcmp(action, "change") == 0)) {
             if (modalias && modalias[0] != '\0') {
                 run_modprobe(modalias);
+            }
+            if (devname && devname[0] != '\0') {
+                apply_devnode_perm(devname);
             }
             if (subsystem && strcmp(subsystem, "net") == 0 && iface && strcmp(iface, "lo") != 0) {
                 spawn_async("/sbin/zyreca-net", iface);

@@ -44,6 +44,10 @@ artifacts/x86_64/linux-7.3.7-universal/*
 repo/x86_64/packages/*.zpkg
 website/repo/
 
+# Private signing keys (NEVER commit)
+.keys/
+*.priv
+
 # OS / IDE / scratch noise
 .DS_Store
 Thumbs.db
