@@ -1,0 +1,152 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+usage() {
+  cat << 'EOF'
+ZyrecaOS Power, Backlight & zram Manager (os.zyreca.com)
+Usage:
+  zyreca-power status                      Show battery, thermal, brightness, CPU & zram swap
+  zyreca-power brightness [1-100|up|down]  Get or set laptop screen backlight percentage
+  zyreca-power governor [mode]             Get or set CPU governor (powersave|schedutil|performance)
+  zyreca-power sleep                       Suspend laptop to RAM
+  zyreca-power zram-init                   Initialize compressed zram swap device
+EOF
+}
+
+cmd_zram_init() {
+  [ -e /sys/block/zram0/disksize ] || modprobe -qb zram 2>/dev/null || return 0
+  [ -e /sys/block/zram0/disksize ] || return 0
+
+  # Already active?
+  if grep -q "/dev/zram0" /proc/swaps 2>/dev/null; then
+    return 0
+  fi
+
+  mem_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || echo "0")
+  [ "$mem_kb" -gt 131072 ] || return 0
+
+  # 25% of physical RAM, capped at 1024 MiB
+  zram_mb=$((mem_kb / 4096))
+  [ "$zram_mb" -lt 128 ] && zram_mb=128
+  [ "$zram_mb" -gt 1024 ] && zram_mb=1024
+
+  echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+  if grep -q "zstd" /sys/block/zram0/comp_algorithm 2>/dev/null; then
+    echo "zstd" > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+  fi
+  echo "${zram_mb}M" > /sys/block/zram0/disksize
+  mkswap /dev/zram0 >/dev/null 2>&1
+  swapon -p 100 /dev/zram0 >/dev/null 2>&1
+}
+
+cmd_status() {
+  echo "=== Power & Battery ==="
+  found_bat=0
+  for ps in /sys/class/power_supply/*; do
+    [ -d "$ps" ] || continue
+    name=$(basename "$ps")
+    ptype=$(cat "$ps/type" 2>/dev/null || echo "Unknown")
+    if [ "$ptype" = "Battery" ]; then
+      found_bat=1
+      cap=$(cat "$ps/capacity" 2>/dev/null || echo "?")
+      st=$(cat "$ps/status" 2>/dev/null || echo "?")
+      echo "  $name: ${cap}% ($st)"
+    elif [ "$ptype" = "Mains" ]; then
+      on=$(cat "$ps/online" 2>/dev/null || echo "?")
+      echo "  $name (AC): online=$on"
+    fi
+  done
+  [ "$found_bat" = "0" ] && echo "  No battery detected (AC/VM)."
+
+  echo "=== Backlight ==="
+  found_bl=0
+  for bl in /sys/class/backlight/*; do
+    [ -d "$bl" ] || continue
+    found_bl=1
+    cur=$(cat "$bl/brightness" 2>/dev/null || echo 0)
+    max=$(cat "$bl/max_brightness" 2>/dev/null || echo 1)
+    pct=$((cur * 100 / max))
+    echo "  $(basename "$bl"): ${pct}% ($cur/$max)"
+  done
+  [ "$found_bl" = "0" ] && echo "  No hardware backlight interface."
+
+  echo "=== Thermal & CPU ==="
+  for tz in /sys/class/thermal/thermal_zone*; do
+    [ -d "$tz" ] || continue
+    t=$(cat "$tz/temp" 2>/dev/null || echo "")
+    ttype=$(cat "$tz/type" 2>/dev/null || basename "$tz")
+    [ -n "$t" ] && echo "  $ttype: $((t / 1000)) C"
+  done
+  gov=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "unavailable")
+  echo "  CPU governor: $gov"
+
+  echo "=== Swap / zram ==="
+  if grep -q "/dev/" /proc/swaps 2>/dev/null; then
+    cat /proc/swaps
+  else
+    echo "  No active swap."
+  fi
+}
+
+cmd_brightness() {
+  val="${1:-}"
+  bl=""
+  for b in /sys/class/backlight/*; do
+    [ -d "$b" ] && { bl="$b"; break; }
+  done
+  [ -n "$bl" ] || { echo "No backlight device found under /sys/class/backlight."; exit 1; }
+
+  cur=$(cat "$bl/brightness")
+  max=$(cat "$bl/max_brightness")
+  pct=$((cur * 100 / max))
+
+  if [ -z "$val" ]; then
+    echo "$(basename "$bl"): ${pct}% ($cur/$max)"
+    return 0
+  fi
+
+  case "$val" in
+    up)   pct=$((pct + 10)) ;;
+    down) pct=$((pct - 10)) ;;
+    *)    pct="$val" ;;
+  esac
+
+  [ "$pct" -lt 5 ] && pct=5
+  [ "$pct" -gt 100 ] && pct=100
+  new_raw=$((max * pct / 100))
+  [ "$new_raw" -lt 1 ] && new_raw=1
+  echo "$new_raw" > "$bl/brightness"
+  echo "$(basename "$bl") set to ${pct}% ($new_raw/$max)"
+}
+
+cmd_governor() {
+  mode="${1:-}"
+  avail=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null || true)
+  [ -n "$avail" ] || { echo "CPU scaling governors not exposed on this CPU/VM."; exit 1; }
+  if [ -z "$mode" ]; then
+    echo "Current: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+    echo "Available: $avail"
+    return 0
+  fi
+  for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+    [ -w "$g" ] && echo "$mode" > "$g"
+  done
+  echo "CPU governor set to $mode."
+}
+
+cmd_sleep() {
+  [ -w /sys/power/state ] || { echo "Suspend not supported on this hardware."; exit 1; }
+  sync
+  echo mem > /sys/power/state
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+  status) cmd_status ;;
+  brightness) cmd_brightness "${2:-}" ;;
+  governor) cmd_governor "${2:-}" ;;
+  sleep) cmd_sleep ;;
+  zram-init) cmd_zram_init ;;
+  *) usage; exit 1 ;;
+esac

@@ -1,0 +1,51 @@
+# Binary / large upstream tarballs & build artifacts (use SHA256SUMS.txt + scripts/ to reproduce)
+*.iso
+*.img
+*.qcow2
+*.raw
+*.cpio.gz
+*.zpkg
+*.tar
+*.tar.gz
+*.tar.xz
+*.tar.bz2
+*.tar.zst
+*.tgz
+*.tbz2
+*.txz
+*.o
+*.a
+*.so
+*.so.*
+*.ko
+*.ucode
+*.bin
+*.fw
+*.tmp
+*.log
+*.part
+
+# Downloaded upstream source archives (keep SHA256SUMS.txt)
+source/*/*
+!source/*/SHA256SUMS.txt
+!source/*/*.sha256
+
+# Compiled binaries & firmware blobs (keep configs, SHA256SUMS.txt, and arm64 README)
+artifacts/x86_64/zyreca-firmware/
+artifacts/x86_64/zyreca-userland/*
+!artifacts/x86_64/zyreca-userland/busybox.config
+!artifacts/x86_64/zyreca-userland/SHA256SUMS.txt
+
+artifacts/x86_64/linux-7.3.7-universal/*
+!artifacts/x86_64/linux-7.3.7-universal/config-7.3.7-universal
+!artifacts/x86_64/linux-7.3.7-universal/SHA256SUMS.txt
+
+# Keep repo metadata (INDEX.txt + SHA256SUMS.txt), ignore large .zpkg archives
+repo/x86_64/packages/*.zpkg
+website/repo/
+
+# OS / IDE / scratch noise
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

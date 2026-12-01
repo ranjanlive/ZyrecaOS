@@ -1,0 +1,203 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+CONF_PATH="/etc/wpa_supplicant.conf"
+
+find_wifi_iface() {
+  for p in /sys/class/net/*/wireless; do
+    [ -d "$p" ] || continue
+    basename "$(dirname "$p")"
+    return 0
+  done
+  return 1
+}
+
+IFACE="${ZYRECA_WIFI_IFACE:-}"
+if [ -z "$IFACE" ]; then
+  IFACE=$(find_wifi_iface || true)
+fi
+
+usage() {
+  cat << 'EOF'
+ZyrecaOS Wi-Fi Utility (os.zyreca.com)
+Usage:
+  zyreca-wifi scan                         Scan nearby Wi-Fi networks
+  zyreca-wifi connect <SSID> [PASSWORD]    Connect & save to /etc/wpa_supplicant.conf
+  zyreca-wifi status                       Show Wi-Fi link & IP status
+  zyreca-wifi saved                        List saved Wi-Fi SSIDs
+  zyreca-wifi disconnect                   Disconnect active Wi-Fi session
+  zyreca-wifi forget [SSID]                Remove saved SSID (or all if omitted)
+EOF
+}
+
+write_saved_conf() {
+  local ssid="$1"
+  local pass="$2"
+  local tmp="/tmp/wpa_supplicant.conf.$$"
+
+  {
+    echo "ctrl_interface=/run/wpa_supplicant"
+    echo "update_config=1"
+    if [ -f "$CONF_PATH" ]; then
+      # Keep other saved network blocks while replacing matching SSID
+      awk -v target="$ssid" '
+        /^network=\{/ { in_blk=1; blk=$0 "\n"; keep=1; next }
+        in_blk {
+          blk = blk $0 "\n"
+          if ($0 ~ "ssid=\"" target "\"") keep=0
+          if ($0 ~ /^\}/) {
+            if (keep) printf "%s", blk
+            in_blk=0; blk=""
+          }
+          next
+        }
+      ' "$CONF_PATH"
+    fi
+    if [ -z "$pass" ]; then
+      echo "network={"
+      echo "  ssid=\"$ssid\""
+      echo "  key_mgmt=NONE"
+      echo "}"
+    else
+      wpa_passphrase "$ssid" "$pass"
+    fi
+  } > "$tmp"
+
+  if cp "$tmp" "$CONF_PATH" 2>/dev/null; then
+    chmod 600 "$CONF_PATH"
+    rm -f "$tmp"
+    echo "$CONF_PATH"
+  else
+    mv "$tmp" /run/wpa_supplicant.conf
+    chmod 600 /run/wpa_supplicant.conf
+    echo "/run/wpa_supplicant.conf"
+  fi
+}
+
+cmd="${1:-}"
+[ -n "$cmd" ] || { usage; exit 1; }
+
+case "$cmd" in
+  saved)
+    if [ ! -f "$CONF_PATH" ]; then
+      echo "No saved Wi-Fi networks ($CONF_PATH missing)."
+      exit 0
+    fi
+    grep -E '^[[:space:]]*ssid=' "$CONF_PATH" | sed 's/^[[:space:]]*ssid="//;s/"$//' || true
+    exit 0
+    ;;
+  forget)
+    target="${2:-}"
+    if [ -n "$target" ] && [ -f "$CONF_PATH" ]; then
+      tmp="/tmp/wpa_supplicant.conf.$$"
+      awk -v target="$target" '
+        /^network=\{/ { in_blk=1; blk=$0 "\n"; keep=1; next }
+        in_blk {
+          blk = blk $0 "\n"
+          if ($0 ~ "ssid=\"" target "\"") keep=0
+          if ($0 ~ /^\}/) {
+            if (keep) printf "%s", blk
+            in_blk=0; blk=""
+          }
+          next
+        }
+        { print }
+      ' "$CONF_PATH" > "$tmp"
+      mv "$tmp" "$CONF_PATH"
+      chmod 600 "$CONF_PATH"
+      echo "Removed '$target' from $CONF_PATH."
+    else
+      rm -f "$CONF_PATH" /run/wpa_supplicant.conf
+      echo "Cleared all saved Wi-Fi networks."
+    fi
+    exit 0
+    ;;
+esac
+
+if [ -z "$IFACE" ]; then
+  echo "No Wi-Fi adapter detected under /sys/class/net/*/wireless."
+  echo "Hint: run 'osctl coldplug' or check 'dmesg | grep -i firmware'."
+  exit 1
+fi
+
+case "$cmd" in
+  scan|list)
+    rfkill unblock wifi 2>/dev/null || true
+    ip link set "$IFACE" up
+    echo "Scanning on $IFACE..."
+    iw dev "$IFACE" scan | awk '
+      /^BSS / {
+        if (seen) printf "%-32s | %7s dBm | %s\n", (ssid==""?"<hidden>":ssid), sig, sec
+        seen=1; ssid=""; sig="?"; sec="OPEN"
+      }
+      /^\tsignal: / { sig=$2 }
+      /^\tSSID: / { sub(/^\tSSID: /, ""); ssid=$0 }
+      /RSN:|WPA:/ { sec="WPA2/WPA3" }
+      END {
+        if (seen) printf "%-32s | %7s dBm | %s\n", (ssid==""?"<hidden>":ssid), sig, sec
+      }'
+    ;;
+  connect)
+    SSID="${2:-}"
+    PASS="${3:-}"
+    [ -n "$SSID" ] || { echo "Usage: zyreca-wifi connect <SSID> [PASSWORD]"; exit 1; }
+
+    rfkill unblock wifi 2>/dev/null || true
+    ip link set "$IFACE" up
+    if [ -f /run/wpa_supplicant.pid ]; then
+      kill "$(cat /run/wpa_supplicant.pid)" 2>/dev/null || true
+      rm -f /run/wpa_supplicant.pid
+    fi
+    rm -rf /run/wpa_supplicant
+
+    mkdir -p /run /etc
+    ACTIVE_CONF=$(write_saved_conf "$SSID" "$PASS")
+
+    echo "Connecting $IFACE to \"$SSID\"..."
+    wpa_supplicant -B -P /run/wpa_supplicant.pid -i "$IFACE" -D nl80211 -c "$ACTIVE_CONF"
+
+    ok=0
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      if wpa_cli -p /run/wpa_supplicant -i "$IFACE" status 2>/dev/null | grep -q "wpa_state=COMPLETED"; then
+        ok=1
+        break
+      fi
+      sleep 1
+    done
+
+    if [ "$ok" != "1" ]; then
+      echo "Timed out waiting for Wi-Fi association on $IFACE."
+      wpa_cli -p /run/wpa_supplicant -i "$IFACE" status 2>/dev/null || true
+      exit 1
+    fi
+
+    echo "Associated! Requesting IP via DHCP..."
+    pidfile="/run/udhcpc.$IFACE.pid"
+    if [ -f "$pidfile" ]; then
+      kill "$(cat "$pidfile")" 2>/dev/null || true
+    fi
+    udhcpc -i "$IFACE" -n -q -t 6 -p "$pidfile" -s /usr/share/udhcpc/default.script
+    ip -4 addr show dev "$IFACE" | grep "inet " || true
+    echo "Saved to $ACTIVE_CONF (auto-connects on boot)."
+    ;;
+  status)
+    echo "Interface: $IFACE"
+    iw dev "$IFACE" link || true
+    wpa_cli -p /run/wpa_supplicant -i "$IFACE" status 2>/dev/null | grep -E "^(ssid|wpa_state|ip_address|key_mgmt)=" || true
+    ip -4 addr show dev "$IFACE" | grep "inet " || echo "No IPv4 address assigned."
+    ;;
+  disconnect)
+    [ -f /run/wpa_supplicant.pid ] && kill "$(cat /run/wpa_supplicant.pid)" 2>/dev/null || true
+    pidfile="/run/udhcpc.$IFACE.pid"
+    [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null || true
+    rm -f /run/wpa_supplicant.pid "$pidfile"
+    rm -rf /run/wpa_supplicant
+    ip addr flush dev "$IFACE" 2>/dev/null || true
+    echo "Disconnected $IFACE."
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac

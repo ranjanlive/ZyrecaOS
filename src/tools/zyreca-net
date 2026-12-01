@@ -1,0 +1,57 @@
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+SAVED_CONF="/etc/wpa_supplicant.conf"
+
+start_dhcp_bg() {
+  local iface="$1"
+  local pidfile="/run/udhcpc.$iface.pid"
+  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null; then
+    return 0
+  fi
+  # Background DHCP: acquires IP when link/association comes up without blocking boot
+  udhcpc -b -q -R -i "$iface" -p "$pidfile" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &
+}
+
+configure_wifi_iface() {
+  local iface="$1"
+  [ -f "$SAVED_CONF" ] || return 0
+  grep -q 'network=' "$SAVED_CONF" 2>/dev/null || return 0
+  command -v wpa_supplicant >/dev/null 2>&1 || return 0
+
+  rfkill unblock wifi 2>/dev/null || true
+  ip link set "$iface" up 2>/dev/null || return 0
+
+  if [ -f /run/wpa_supplicant.pid ] && kill -0 "$(cat /run/wpa_supplicant.pid 2>/dev/null)" 2>/dev/null; then
+    start_dhcp_bg "$iface"
+    return 0
+  fi
+
+  rm -rf /run/wpa_supplicant
+  wpa_supplicant -B -P /run/wpa_supplicant.pid -i "$iface" -D nl80211 -c "$SAVED_CONF" >/dev/null 2>&1 || return 0
+  start_dhcp_bg "$iface"
+}
+
+configure_iface() {
+  local iface="$1"
+  [ -d "/sys/class/net/$iface" ] || return 0
+  [ "$iface" = "lo" ] && return 0
+
+  if [ -d "/sys/class/net/$iface/wireless" ]; then
+    configure_wifi_iface "$iface"
+    return 0
+  fi
+
+  ip link set "$iface" up 2>/dev/null || return 0
+  start_dhcp_bg "$iface"
+}
+
+if [ -n "${1:-}" ]; then
+  configure_iface "$1"
+  exit 0
+fi
+
+for netpath in /sys/class/net/*; do
+  [ -e "$netpath" ] || continue
+  configure_iface "$(basename "$netpath")"
+done

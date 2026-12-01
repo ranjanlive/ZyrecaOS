@@ -1,0 +1,24 @@
+# ZyrecaOS (`os.zyreca.com`) Roadmap
+
+## Phase 1: Universal Kernel & Bootable Shell (Completed)
+- [x] Verified Linux `7.3.7` upstream source (`x86_64`)
+- [x] Universal modular build (`6,082` `.ko` drivers, `3,217` built-ins)
+- [x] Minimal BusyBox `initramfs` + Hybrid GRUB Live ISO + reproducible scripts & backup on `G:\CustomOS-Research`
+
+## Phase 2: Full Hardware RootFS, Networking, Firmware & C PID 1 (Completed)
+- [x] Add `grub-efi-amd64-bin` (`EFI/BOOT/BOOTX64.EFI`) hybrid UEFI boot + OVMF & physical laptop verification
+- [x] Pack all `6,082` modules + static **musl BusyBox `1.38.0`** (`ZyrecaOS - os.zyreca.com`, `407` applets) into compressed **SquashFS + OverlayFS**
+- [x] Implement two-stage static C `PID 1` (`stage1_init`, `init`, `osctl`) with `modalias` coldplug & Netlink `uevent` hotplug
+- [x] Bundle laptop `linux-firmware` (Intel `iwlwifi`, Atheros, Realtek, Broadcom, MediaTek, `rtl_nic`, `i915`, `regulatory.db`) + static `wpa_supplicant` `2.12`, `iw` `6.17`, `curl` `8.23.0` (`OpenSSL 3.6.5`), `dropbear` `2026.94`, `zyreca-net`, `zyreca-wifi`
+
+## Phase 3: Persistence, Installer & Lightweight Desktop
+- [x] Build static disk & partition suite (`fdisk`, `sfdisk`, `partx`, `wipefs`, `blkid`, `lsblk`, `mkfs.ext4`/`e2fsck`/`resize2fs`, `mkfs.fat`/`fsck.fat`) + **`zyreca-part`** & **`zyreca-install`** (GPT + UEFI + Legacy BIOS + persistent `ext4` root boot + saved Wi-Fi carryover)
+- [x] Upgrade C `PID 1` service supervisor (`/etc/zyreca/services.conf`, `/var/log/`, `osctl start/stop/restart/logs/reload`, `dropbear` SSH service, `ntpd`, `zram`, `zyreca-power`, `nano`, saved Wi-Fi auto-connect)
+- [x] Add `zpkg` HTTPS package updater (`https://os.zyreca.com/repo/x86_64`), `.zpkg` builder (`scripts/build-zpkg.sh`), and starter repo (`htop`, `zyreca-tools`, `zyreca-fw-amdgpu`)
+- [ ] Add `PipeWire` audio, `Mesa`, and lightweight Wayland compositor (`labwc` / `sway` or custom Rust `smithay`)
+- [ ] Target idle RAM: **~100–250 MB** with full GUI + terminal + lightweight web browser
+
+## Phase 4: ARM64 (`aarch64`) Expansion
+- [ ] Install `gcc-aarch64-linux-gnu` cross-compiler in WSL2
+- [ ] Configure & compile `ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-` universal kernel
+- [ ] Store outputs under `G:\CustomOS-Research\artifacts\arm64\`

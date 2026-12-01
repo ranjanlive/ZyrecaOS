@@ -1,0 +1,155 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+usage() {
+  cat << 'EOF'
+ZyrecaOS Partition & Disk Manager (os.zyreca.com)
+Usage:
+  zyreca-part list                              List all disks & partitions
+  zyreca-part info <disk>                       Show partition table & UUIDs
+  zyreca-part format <part> <ext4|fat32> [LBL]  Format a partition cleanly
+  zyreca-part check <part>                      Check/repair ext4 or FAT32
+  zyreca-part wipe <disk>                       Wipe all signatures/tables
+  zyreca-part menu                              Interactive partition manager
+EOF
+}
+
+is_mounted() {
+  awk -v d="$1" '$1 == d { found=1 } END { exit !found }' /proc/mounts
+}
+
+cmd_list() {
+  lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,TRAN,MODEL
+}
+
+cmd_info() {
+  dev="${1:-}"
+  [ -b "$dev" ] || { echo "Not a block device: $dev"; exit 1; }
+  sfdisk -l "$dev" || true
+  echo ""
+  blkid "$dev"* 2>/dev/null || true
+}
+
+cmd_format() {
+  part="${1:-}"
+  fstype="${2:-}"
+  label="${3:-}"
+  [ -b "$part" ] || { echo "Not a block device: $part"; exit 1; }
+  if is_mounted "$part"; then
+    echo "Error: $part is currently mounted. Unmount it first."
+    exit 1
+  fi
+  case "$fstype" in
+    ext4)
+      if [ -n "$label" ]; then
+        mkfs.ext4 -F -L "$label" "$part"
+      else
+        mkfs.ext4 -F "$part"
+      fi
+      ;;
+    fat32|vfat)
+      if [ -n "$label" ]; then
+        mkfs.fat -F 32 -n "$label" "$part"
+      else
+        mkfs.fat -F 32 "$part"
+      fi
+      ;;
+    *)
+      echo "Unsupported filesystem '$fstype' (use ext4 or fat32)."
+      exit 1
+      ;;
+  esac
+}
+
+cmd_check() {
+  part="${1:-}"
+  [ -b "$part" ] || { echo "Not a block device: $part"; exit 1; }
+  if is_mounted "$part"; then
+    echo "Error: $part is mounted. Unmount before checking."
+    exit 1
+  fi
+  fstype=$(blkid -s TYPE -o value "$part" 2>/dev/null || true)
+  case "$fstype" in
+    ext2|ext3|ext4) e2fsck -fy "$part" ;;
+    vfat) fsck.fat -a "$part" ;;
+    *) echo "Unknown or unsupported filesystem type '${fstype:-none}' on $part."; exit 1 ;;
+  esac
+}
+
+cmd_wipe() {
+  disk="${1:-}"
+  [ -b "$disk" ] || { echo "Not a block device: $disk"; exit 1; }
+  printf "Type WIPE to erase all partition tables on %s: " "$disk"
+  read -r ans
+  [ "$ans" = "WIPE" ] || { echo "Aborted."; return 0; }
+  wipefs -a "$disk"
+  partx -u "$disk" 2>/dev/null || true
+}
+
+interactive_menu() {
+  while true; do
+    echo ""
+    echo "=== ZyrecaOS Partition & Disk Manager ==="
+    echo "  1) List all disks & partitions"
+    echo "  2) Inspect disk layout & UUIDs"
+    echo "  3) Edit partitions interactively (fdisk)"
+    echo "  4) Format a partition (ext4 / fat32)"
+    echo "  5) Check / repair filesystem"
+    echo "  6) Wipe disk signatures (wipefs)"
+    echo "  7) Refresh kernel partition table (partx)"
+    echo "  0) Exit"
+    printf "Choose [0-7]: "
+    read -r choice
+    case "$choice" in
+      1) cmd_list ;;
+      2)
+        printf "Disk device (e.g. /dev/sda or /dev/nvme0n1): "
+        read -r d
+        cmd_info "$d" || true
+        ;;
+      3)
+        printf "Disk device for fdisk (e.g. /dev/sda): "
+        read -r d
+        [ -b "$d" ] && fdisk "$d" || echo "Invalid device."
+        ;;
+      4)
+        printf "Partition device (e.g. /dev/sda3): "
+        read -r p
+        printf "Filesystem (ext4 or fat32): "
+        read -r f
+        printf "Optional label (Enter for none): "
+        read -r l
+        cmd_format "$p" "$f" "$l" || true
+        ;;
+      5)
+        printf "Partition device (e.g. /dev/sda3): "
+        read -r p
+        cmd_check "$p" || true
+        ;;
+      6)
+        printf "Disk device to wipe (e.g. /dev/sda): "
+        read -r d
+        cmd_wipe "$d" || true
+        ;;
+      7)
+        printf "Disk device to refresh (e.g. /dev/sda): "
+        read -r d
+        [ -b "$d" ] && partx -u "$d" || echo "Invalid device."
+        ;;
+      0|q|Q) exit 0 ;;
+      *) echo "Invalid choice." ;;
+    esac
+  done
+}
+
+cmd="${1:-menu}"
+case "$cmd" in
+  list) cmd_list ;;
+  info) cmd_info "${2:-}" ;;
+  format) cmd_format "${2:-}" "${3:-}" "${4:-}" ;;
+  check) cmd_check "${2:-}" ;;
+  wipe) cmd_wipe "${2:-}" ;;
+  menu) interactive_menu ;;
+  *) usage; exit 1 ;;
+esac

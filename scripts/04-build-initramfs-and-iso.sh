@@ -1,0 +1,348 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WORK="${WORK:-$HOME/linux-os}"
+OUT="${1:-/mnt/g/CustomOS-Research/artifacts/x86_64/linux-7.3.7-universal}"
+INIT_SRC="${INIT_SRC:-/mnt/g/CustomOS-Research/src/init}"
+TOOLS_DIR="${TOOLS_DIR:-/mnt/g/CustomOS-Research/src/tools}"
+BUSYBOX_BIN="${BUSYBOX_BIN:-/mnt/g/CustomOS-Research/artifacts/x86_64/zyreca-userland/busybox}"
+INIT_BIN="$WORK/init_bin"
+ROOTFS="$WORK/initramfs_root"
+SQ_ROOT="$WORK/squashfs_root"
+ISO_DIR="$WORK/iso_root"
+KVER="7.3.7-universal"
+ISO_NAME="zyreca-os-7.3.7-x86_64-live.iso"
+
+if [ ! -x "$BUSYBOX_BIN" ]; then
+  echo "Building Zyreca OS static BusyBox first..."
+  bash /mnt/g/CustomOS-Research/scripts/05-build-busybox.sh
+fi
+
+mkdir -p "$OUT" "$INIT_BIN"
+rm -rf "$ROOTFS" "$SQ_ROOT" "$ISO_DIR"
+
+echo "=== 1. Compiling custom static C PID 1 binaries & linting shell tools ==="
+make -C "$INIT_SRC" OUT_DIR="$INIT_BIN"
+for sh_tool in "$TOOLS_DIR/zyreca-net" "$TOOLS_DIR/zyreca-wifi" "$TOOLS_DIR/zyreca-part" "$TOOLS_DIR/zyreca-install" "$TOOLS_DIR/zyreca-power" "$TOOLS_DIR/zpkg"; do
+  [ -f "$sh_tool" ] && "$BUSYBOX_BIN" sh -n "$sh_tool"
+done
+
+populate_busybox_root() {
+  local dir="$1"
+  local full="${2:-0}"
+  mkdir -p "$dir"/{bin,sbin,etc,proc,sys,dev,run,tmp,root,usr/bin,usr/sbin,usr/share/udhcpc,mnt/iso,mnt/sq,mnt/overlay,newroot,"lib/modules/$KVER"}
+  chmod 1777 "$dir/tmp"
+  cp "$BUSYBOX_BIN" "$dir/bin/busybox"
+  chmod +x "$dir/bin/busybox"
+
+  if [ "$full" = "1" ]; then
+    for cmd in $("$BUSYBOX_BIN" --list); do
+      [ "$cmd" = "init" ] || [ "$cmd" = "linuxrc" ] || ln -sf /bin/busybox "$dir/bin/$cmd"
+    done
+  else
+    for cmd in sh ash ls cat echo mount umount mkdir rmdir cp mv rm ln chmod chown \
+               ps top free df dmesg uname hostname ip ping udhcpc modprobe insmod \
+               rmmod lsmod blkid poweroff reboot halt sleep clear grep sed awk \
+               head tail wc find vi setsid cttyhack switch_root kill less xargs; do
+      ln -sf /bin/busybox "$dir/bin/$cmd"
+    done
+  fi
+  ln -sf /bin/busybox "$dir/sbin/modprobe"
+  ln -sf /bin/busybox "$dir/sbin/insmod"
+  ln -sf /bin/busybox "$dir/sbin/poweroff"
+  ln -sf /bin/busybox "$dir/sbin/reboot"
+}
+
+echo "=== 2. Building ZyrecaOS Stage-2 RootFS (all 6,082 modules + BusyBox 1.38.0 + Wi-Fi/TLS/SSH + Firmware + C PID 1) ==="
+populate_busybox_root "$SQ_ROOT" 1
+mkdir -p "$SQ_ROOT"/{etc/ssl/certs,etc/dropbear,etc/modprobe.d,etc/zyreca,etc/zpkg,var/log,var/lib/zpkg/installed,var/cache/zpkg,lib/firmware,usr/share/zyreca-boot,usr/share/terminfo}
+cp "$INIT_BIN/init" "$SQ_ROOT/sbin/init"
+cp "$INIT_BIN/osctl" "$SQ_ROOT/bin/osctl"
+cp "$INIT_BIN/zyreca-bios-boot" "$SQ_ROOT/sbin/zyreca-bios-boot"
+chmod +x "$SQ_ROOT/sbin/init" "$SQ_ROOT/bin/osctl" "$SQ_ROOT/sbin/zyreca-bios-boot"
+
+USERLAND_DIR="${USERLAND_DIR:-/mnt/g/CustomOS-Research/artifacts/x86_64/zyreca-userland}"
+TOOLS_DIR="${TOOLS_DIR:-/mnt/g/CustomOS-Research/src/tools}"
+FW_DIR="${FW_DIR:-/mnt/g/CustomOS-Research/artifacts/x86_64/zyreca-firmware/lib/firmware}"
+
+for b in wpa_supplicant iw; do
+  [ -x "$USERLAND_DIR/$b" ] && cp "$USERLAND_DIR/$b" "$SQ_ROOT/usr/sbin/$b" && chmod +x "$SQ_ROOT/usr/sbin/$b"
+done
+for b in wpa_cli wpa_passphrase curl dropbearmulti nano; do
+  [ -x "$USERLAND_DIR/$b" ] && cp "$USERLAND_DIR/$b" "$SQ_ROOT/usr/bin/$b" && chmod +x "$SQ_ROOT/usr/bin/$b"
+done
+if [ -d "$WORK/musl_sysroot/share/terminfo" ]; then
+  for ti in l/linux v/vt100 x/xterm x/xterm-256color; do
+    if [ -f "$WORK/musl_sysroot/share/terminfo/$ti" ]; then
+      mkdir -p "$SQ_ROOT/usr/share/terminfo/$(dirname "$ti")"
+      cp "$WORK/musl_sysroot/share/terminfo/$ti" "$SQ_ROOT/usr/share/terminfo/$ti"
+    fi
+  done
+fi
+for b in mkfs.fat fsck.fat mke2fs e2fsck tune2fs resize2fs fdisk sfdisk partx wipefs blkid lsblk; do
+  if [ -x "$USERLAND_DIR/$b" ]; then
+    rm -f "$SQ_ROOT/bin/$b" "$SQ_ROOT/sbin/$b"
+    cp "$USERLAND_DIR/$b" "$SQ_ROOT/sbin/$b"
+    chmod +x "$SQ_ROOT/sbin/$b"
+  fi
+done
+if [ -x "$SQ_ROOT/sbin/mke2fs" ]; then
+  rm -f "$SQ_ROOT/bin/mkfs.ext2" "$SQ_ROOT/bin/mkfs.ext3" "$SQ_ROOT/bin/mkfs.ext4" "$SQ_ROOT/bin/mkfs.vfat"
+  ln -sf /sbin/mke2fs "$SQ_ROOT/sbin/mkfs.ext4"
+  ln -sf /sbin/mke2fs "$SQ_ROOT/sbin/mkfs.ext3"
+  ln -sf /sbin/mke2fs "$SQ_ROOT/sbin/mkfs.ext2"
+  ln -sf /sbin/e2fsck "$SQ_ROOT/sbin/fsck.ext4"
+  ln -sf /sbin/mkfs.fat "$SQ_ROOT/sbin/mkfs.vfat"
+fi
+if [ -x "$SQ_ROOT/usr/bin/dropbearmulti" ]; then
+  ln -sf /usr/bin/dropbearmulti "$SQ_ROOT/usr/bin/dbclient"
+  ln -sf /usr/bin/dropbearmulti "$SQ_ROOT/usr/bin/ssh"
+  ln -sf /usr/bin/dropbearmulti "$SQ_ROOT/usr/bin/scp"
+  ln -sf /usr/bin/dropbearmulti "$SQ_ROOT/usr/bin/dropbearkey"
+  ln -sf /usr/bin/dropbearmulti "$SQ_ROOT/usr/sbin/dropbear"
+fi
+[ -f "$TOOLS_DIR/zyreca-net" ] && cp "$TOOLS_DIR/zyreca-net" "$SQ_ROOT/sbin/zyreca-net" && chmod +x "$SQ_ROOT/sbin/zyreca-net"
+[ -f "$TOOLS_DIR/zyreca-wifi" ] && cp "$TOOLS_DIR/zyreca-wifi" "$SQ_ROOT/bin/zyreca-wifi" && chmod +x "$SQ_ROOT/bin/zyreca-wifi"
+[ -f "$TOOLS_DIR/zyreca-part" ] && cp "$TOOLS_DIR/zyreca-part" "$SQ_ROOT/bin/zyreca-part" && chmod +x "$SQ_ROOT/bin/zyreca-part"
+[ -f "$TOOLS_DIR/zyreca-install" ] && cp "$TOOLS_DIR/zyreca-install" "$SQ_ROOT/bin/zyreca-install" && chmod +x "$SQ_ROOT/bin/zyreca-install"
+[ -f "$TOOLS_DIR/zyreca-power" ] && cp "$TOOLS_DIR/zyreca-power" "$SQ_ROOT/bin/zyreca-power" && chmod +x "$SQ_ROOT/bin/zyreca-power"
+[ -f "$TOOLS_DIR/zpkg" ] && cp "$TOOLS_DIR/zpkg" "$SQ_ROOT/bin/zpkg" && chmod +x "$SQ_ROOT/bin/zpkg"
+
+cat > "$SQ_ROOT/etc/zpkg/repo.conf" << 'EOF'
+# ZyrecasOS Package Repository Configuration
+REPO_URL=https://os.zyreca.com/repo/x86_64
+EOF
+
+cat << 'EOF' > "$SQ_ROOT/etc/zyreca/services.conf"
+# ZyrecaOS Service Configuration (os.zyreca.com)
+# Format: name|enabled(0/1)|respawn(0/1)|tty(- or /dev/ttyX)|command
+tty1-sh|1|1|/dev/tty1|/bin/sh
+sshd|0|1|-|/usr/sbin/dropbear -F -E -R
+EOF
+
+echo "Generating standalone UEFI & Legacy BIOS GRUB payloads for zyreca-install..."
+cat << 'EOF' > "$WORK/early_disk.cfg"
+search --no-floppy --file --set=root /boot/zyrecaos.tag
+set prefix=($root)/boot/grub
+configfile $prefix/grub.cfg
+EOF
+grub-mkimage -O x86_64-efi -c "$WORK/early_disk.cfg" -p /boot/grub \
+  -o "$SQ_ROOT/usr/share/zyreca-boot/BOOTX64.EFI" \
+  part_gpt part_msdos fat ext2 search search_fs_file search_fs_uuid \
+  linux normal all_video efi_gop efi_uga configfile echo test reboot halt ls loadenv gzio
+grub-mkimage -O i386-pc -c "$WORK/early_disk.cfg" -p /boot/grub \
+  -o "$SQ_ROOT/usr/share/zyreca-boot/core.img" \
+  biosdisk part_gpt part_msdos fat ext2 search search_fs_file search_fs_uuid \
+  linux normal all_video configfile echo test reboot halt ls loadenv gzio
+cp /usr/lib/grub/i386-pc/boot.img "$SQ_ROOT/usr/share/zyreca-boot/boot.img"
+
+echo "zyreca" > "$SQ_ROOT/etc/hostname"
+cat << 'EOF' > "$SQ_ROOT/etc/os-release"
+NAME="ZyrecaOS"
+VERSION="0.4 (Linux 7.3.7-universal)"
+ID=zyreca
+HOME_URL="https://os.zyreca.com"
+PRETTY_NAME="ZyrecaOS 0.4 (os.zyreca.com) - Linux 7.3.7-universal"
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/passwd"
+root:x:0:0:root:/root:/bin/sh
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/group"
+root:x:0:
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/hosts"
+127.0.0.1 localhost zyreca
+::1       localhost zyreca
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/nsswitch.conf"
+hosts: files dns
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/resolv.conf"
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/profile"
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PS1='zyreca:\w\$ '
+alias ll='ls -la'
+EOF
+cat << 'EOF' > "$SQ_ROOT/etc/modprobe.d/blacklist.conf"
+# Skip locked BIOS SPI flash and duplicate pcspkr probes on consumer laptops
+blacklist spi_nor
+blacklist intel_spi_pci
+blacklist spi_intel_pci
+blacklist pcspkr
+EOF
+[ -f /etc/protocols ] && cp /etc/protocols "$SQ_ROOT/etc/protocols"
+[ -f /etc/services ] && cp /etc/services "$SQ_ROOT/etc/services"
+[ -f /etc/ssl/certs/ca-certificates.crt ] && cp /etc/ssl/certs/ca-certificates.crt "$SQ_ROOT/etc/ssl/certs/ca-certificates.crt"
+
+cat << 'EOF' > "$SQ_ROOT/usr/share/udhcpc/default.script"
+#!/bin/sh
+[ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
+ip addr flush dev "$interface" 2>/dev/null || true
+ip addr add "$ip/${subnet:-24}" dev "$interface"
+[ -n "$router" ] && ip route replace default via "$router" dev "$interface" 2>/dev/null || true
+: > /etc/resolv.conf
+for d in $dns; do
+  echo "nameserver $d" >> /etc/resolv.conf
+done
+if [ ! -f /run/ntpd.synced ]; then
+  touch /run/ntpd.synced
+  ntpd -nq -p pool.ntp.org >/dev/null 2>&1 &
+fi
+EOF
+chmod +x "$SQ_ROOT/usr/share/udhcpc/default.script"
+
+if [ "${INCLUDE_FIRMWARE:-1}" = "1" ] && [ -d "$FW_DIR" ]; then
+  echo "Copying laptop Wi-Fi, NIC, GPU, and regulatory firmware into SquashFS..."
+  cp -a "$FW_DIR"/. "$SQ_ROOT/lib/firmware/"
+  python3 - "$SQ_ROOT/lib/firmware" << 'PY'
+import os, pathlib, sys
+fw = pathlib.Path(sys.argv[1])
+whence = fw / "WHENCE"
+created = 0
+if whence.exists():
+    for line in whence.read_text(errors="ignore").splitlines():
+        if not line.startswith("Link:"):
+            continue
+        rest = line[5:].strip()
+        if " -> " not in rest:
+            continue
+        src_rel, dst_rel = [x.strip() for x in rest.split(" -> ", 1)]
+        if os.path.isabs(dst_rel):
+            continue
+        link_path = fw / src_rel
+        # Target relative to link's directory (Linux kernel firmware standard)
+        target_abs = fw / dst_rel if not dst_rel.startswith("..") else (link_path.parent / dst_rel).resolve()
+        if not target_abs.exists():
+            # Also try relative from link parent
+            alt = (link_path.parent / dst_rel)
+            if alt.exists():
+                target_abs = alt
+            else:
+                continue
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        if not link_path.exists() and not link_path.is_symlink():
+            rel_target = os.path.relpath(target_abs, start=link_path.parent)
+            os.symlink(rel_target, link_path)
+            created += 1
+    whence.unlink()
+print(f"Created {created} WHENCE firmware symlinks cleanly.")
+PY
+fi
+
+MODSRC="$WORK/rootfs_mods/lib/modules/$KVER"
+echo "Copying full universal module tree into Stage-2 SquashFS..."
+cp -a "$MODSRC"/. "$SQ_ROOT/lib/modules/$KVER/"
+rm -f "$SQ_ROOT/lib/modules/$KVER/build" "$SQ_ROOT/lib/modules/$KVER/source"
+depmod -b "$SQ_ROOT" "$KVER" 2>/dev/null || true
+
+mkdir -p "$ISO_DIR/boot/grub" "$ISO_DIR/live"
+mksquashfs "$SQ_ROOT" "$ISO_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 9 -noappend -quiet
+
+echo "=== 3. Building Stage-1 initramfs (stage1_init + dependency-resolved early modules) ==="
+populate_busybox_root "$ROOTFS" 0
+cp "$INIT_BIN/stage1_init" "$ROOTFS/init"
+cp "$INIT_BIN/init" "$ROOTFS/sbin/init"
+cp "$INIT_BIN/osctl" "$ROOTFS/bin/osctl"
+chmod +x "$ROOTFS/init" "$ROOTFS/sbin/init" "$ROOTFS/bin/osctl"
+echo "zyreca" > "$ROOTFS/etc/hostname"
+
+MODDST="$ROOTFS/lib/modules/$KVER"
+cp "$MODSRC"/modules.* "$MODDST/" 2>/dev/null || true
+
+python3 - "$MODSRC" "$MODDST" << 'PY'
+import pathlib, shutil, sys
+
+modsrc = pathlib.Path(sys.argv[1])
+moddst = pathlib.Path(sys.argv[2])
+dep_file = modsrc / "modules.dep"
+
+deps = {}
+if dep_file.exists():
+    for line in dep_file.read_text().splitlines():
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        deps[k.strip()] = [x.strip() for x in v.split() if x.strip()]
+
+seeds = [
+    "overlay.ko", "isofs.ko", "udf.ko",
+    "nvme.ko", "ahci.ko", "usb-storage.ko", "uas.ko",
+    "mmc_block.ko", "sdhci-pci.ko", "sdhci-acpi.ko",
+    "usbhid.ko", "hid-generic.ko", "i2c-hid.ko", "i2c-hid-acpi.ko",
+    "e1000.ko", "r8169.ko", "virtio_blk.ko", "virtio_scsi.ko"
+]
+
+to_copy = set()
+queue = []
+for rel in deps:
+    name = pathlib.Path(rel).name
+    if name in seeds:
+        queue.append(rel)
+
+while queue:
+    cur = queue.pop()
+    if cur in to_copy:
+        continue
+    to_copy.add(cur)
+    for d in deps.get(cur, []):
+        if d not in to_copy:
+            queue.append(d)
+
+for rel in sorted(to_copy):
+    src = modsrc / rel
+    dst = moddst / rel
+    if src.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+print(f"Copied {len(to_copy)} dependency-resolved early-boot .ko modules into initramfs.")
+PY
+
+depmod -b "$ROOTFS" "$KVER" 2>/dev/null || true
+
+(cd "$ROOTFS" && find . -print0 | cpio --null -ov --format=newc 2>/dev/null | gzip -9 > "$WORK/initramfs.cpio.gz")
+
+echo "=== 4. Building Hybrid BIOS + UEFI Live ISO ==="
+cp "$WORK/build/arch/x86/boot/bzImage" "$ISO_DIR/boot/vmlinuz-$KVER"
+cp "$WORK/initramfs.cpio.gz" "$ISO_DIR/boot/initramfs.cpio.gz"
+
+cat << 'EOF' > "$ISO_DIR/boot/grub/grub.cfg"
+insmod all_video
+set gfxpayload=keep
+set timeout=3
+set default=0
+
+menuentry "ZyrecaOS (os.zyreca.com) - Linux 7.3.7-universal" {
+    linux /boot/vmlinuz-7.3.7-universal quiet loglevel=3 console=tty0
+    initrd /boot/initramfs.cpio.gz
+}
+
+menuentry "ZyrecaOS (Serial Console ttyS0 + Screen)" {
+    linux /boot/vmlinuz-7.3.7-universal quiet loglevel=3 console=tty0 console=ttyS0
+    initrd /boot/initramfs.cpio.gz
+}
+
+menuentry "ZyrecaOS (Verbose / Debug)" {
+    linux /boot/vmlinuz-7.3.7-universal console=tty0 verbose
+    initrd /boot/initramfs.cpio.gz
+}
+EOF
+
+grub-mkrescue -o "$OUT/$ISO_NAME" "$ISO_DIR"
+cp "$WORK/build/arch/x86/boot/bzImage" "$OUT/vmlinuz-$KVER"
+cp "$WORK/initramfs.cpio.gz" "$OUT/initramfs-$KVER.cpio.gz"
+cp "$WORK/build/.config" "$OUT/config-$KVER"
+tar -C "$WORK/rootfs_mods" -cf - "lib/modules/$KVER" | zstd -f -T0 -9 -o "$OUT/modules-$KVER.tar.zst"
+
+echo "=== 5. Boot smoke test in QEMU (-kernel/-initrd C PID 1) ==="
+timeout 30s qemu-system-x86_64 \
+  -kernel "$OUT/vmlinuz-$KVER" \
+  -initrd "$OUT/initramfs-$KVER.cpio.gz" \
+  -m 512M \
+  -smp 2 \
+  -nographic \
+  -no-reboot \
+  -append "console=ttyS0 quiet autotest=1" < /dev/null

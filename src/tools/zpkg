@@ -1,0 +1,272 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+CONF_FILE="/etc/zpkg/repo.conf"
+STATE_DIR="/var/lib/zpkg"
+INSTALLED_DIR="$STATE_DIR/installed"
+CACHE_DIR="/var/cache/zpkg"
+INDEX_FILE="$STATE_DIR/index.txt"
+DEFAULT_REPO="https://os.zyreca.com/repo/x86_64"
+
+if [ -f "$CONF_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$CONF_FILE"
+fi
+REPO_URL="${ZPKG_REPO:-${REPO_URL:-$DEFAULT_REPO}}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --repo) REPO_URL="${2:-}"; shift 2 ;;
+    *) break ;;
+  esac
+done
+
+mkdir -p "$INSTALLED_DIR" "$CACHE_DIR" /etc/zpkg
+
+usage() {
+  cat << 'EOF'
+zpkg - ZyrecaOS Package Manager (os.zyreca.com)
+Usage:
+  zpkg [--repo URL] update            Download latest package index (INDEX.txt)
+  zpkg [--repo URL] search [keyword]  Search available packages
+  zpkg list                           List installed packages
+  zpkg info <pkg>                     Show package metadata
+  zpkg install <pkg|file.zpkg>        Install package (resolves deps + verifies SHA-256)
+  zpkg upgrade                        Upgrade outdated installed packages
+  zpkg remove <pkg>                   Uninstall package cleanly
+  zpkg clean                          Clear cached .zpkg archives
+EOF
+}
+
+cmd_update() {
+  echo "Syncing package index from $REPO_URL ..."
+  tmp="$INDEX_FILE.tmp.$$"
+  curl -fsSL --connect-timeout 10 "$REPO_URL/INDEX.txt" -o "$tmp"
+  mv "$tmp" "$INDEX_FILE"
+  count=$(grep -cE '^[^#[:space:]]+\|' "$INDEX_FILE" || true)
+  echo "Synced $count package(s)."
+}
+
+ensure_index() {
+  if [ ! -f "$INDEX_FILE" ]; then
+    cmd_update
+  fi
+}
+
+lookup_index() {
+  ensure_index
+  awk -F'|' -v pkg="$1" '!/^#/ && $1 == pkg { print; exit }' "$INDEX_FILE"
+}
+
+is_installed() {
+  [ -f "$INSTALLED_DIR/$1.info" ]
+}
+
+installed_version() {
+  [ -f "$INSTALLED_DIR/$1.info" ] || return 1
+  awk -F'=' '$1 == "version" { print $2; exit }' "$INSTALLED_DIR/$1.info"
+}
+
+install_local_archive() {
+  pkgfile="$1"
+  depth="${2:-0}"
+  [ -f "$pkgfile" ] || { echo "Archive not found: $pkgfile"; exit 1; }
+  [ "$depth" -le 12 ] || { echo "Dependency cycle or depth exceeded (>12)!"; exit 1; }
+
+  pkginfo=$(unxz -dc "$pkgfile" | tar -xOf - PKGINFO 2>/dev/null || unxz -dc "$pkgfile" | tar -xOf - ./PKGINFO 2>/dev/null || true)
+  [ -n "$pkginfo" ] || { echo "Invalid .zpkg package (missing PKGINFO): $pkgfile"; exit 1; }
+
+  pname=$(printf '%s\n' "$pkginfo" | awk -F'=' '$1=="name"{print $2; exit}')
+  pver=$(printf '%s\n' "$pkginfo" | awk -F'=' '$1=="version"{print $2; exit}')
+  pdeps=$(printf '%s\n' "$pkginfo" | awk -F'=' '$1=="depends"{print $2; exit}')
+  pdesc=$(printf '%s\n' "$pkginfo" | awk -F'=' '$1=="desc"{print $2; exit}')
+  [ -n "$pname" ] && [ -n "$pver" ] || { echo "Malformed PKGINFO in $pkgfile"; exit 1; }
+
+  if [ -n "$pdeps" ]; then
+    for dep in $(printf '%s' "$pdeps" | tr ',' ' '); do
+      [ -n "$dep" ] || continue
+      if ! is_installed "$dep"; then
+        echo "Resolving dependency: $dep"
+        install_pkg_name "$dep" $((depth + 1))
+      fi
+    done
+  fi
+
+  tmpfiles="$INSTALLED_DIR/$pname.files.tmp"
+  unxz -dc "$pkgfile" | tar -tf - | sed 's|^\./||' | grep -vE '^(PKGINFO)?$' | grep -v '/$' > "$tmpfiles" || true
+
+  echo "Installing $pname ($pver)..."
+  unxz -dc "$pkgfile" | tar -xf - -C /
+  rm -f /PKGINFO
+  mv "$tmpfiles" "$INSTALLED_DIR/$pname.files"
+
+  cat << EOF > "$INSTALLED_DIR/$pname.info"
+name=$pname
+version=$pver
+depends=$pdeps
+desc=$pdesc
+EOF
+  echo "Installed $pname ($pver)."
+}
+
+install_pkg_name() {
+  target="$1"
+  depth="${2:-0}"
+  [ "$depth" -le 12 ] || { echo "Dependency cycle or depth exceeded (>12)!"; exit 1; }
+
+  if [ -f "$target" ]; then
+    install_local_archive "$target" "$depth"
+    return 0
+  fi
+
+  row=$(lookup_index "$target" || true)
+  [ -n "$row" ] || { echo "Package '$target' not found in index ($INDEX_FILE). Run 'zpkg update' first."; exit 1; }
+
+  r_ver=$(printf '%s' "$row" | cut -d'|' -f2)
+  r_sha=$(printf '%s' "$row" | cut -d'|' -f4)
+  r_deps=$(printf '%s' "$row" | cut -d'|' -f5)
+  r_file=$(printf '%s' "$row" | cut -d'|' -f7)
+
+  if is_installed "$target"; then
+    cur_ver=$(installed_version "$target" || true)
+    if [ "$cur_ver" = "$r_ver" ]; then
+      echo "$target ($r_ver) is already up to date."
+      return 0
+    fi
+  fi
+
+  if [ -n "$r_deps" ]; then
+    for dep in $(printf '%s' "$r_deps" | tr ',' ' '); do
+      [ -n "$dep" ] || continue
+      if ! is_installed "$dep"; then
+        echo "Resolving dependency: $dep"
+        install_pkg_name "$dep" $((depth + 1))
+      fi
+    done
+  fi
+
+  dest="$CACHE_DIR/$r_file"
+  echo "Downloading $r_file ..."
+  curl -fL --connect-timeout 10 "$REPO_URL/packages/$r_file" -o "$dest.part"
+  mv "$dest.part" "$dest"
+
+  actual_sha=$(sha256sum "$dest" | awk '{print $1}')
+  if [ "$actual_sha" != "$r_sha" ]; then
+    echo "SHA-256 MISMATCH for $r_file!"
+    echo "  expected: $r_sha"
+    echo "  actual:   $actual_sha"
+    rm -f "$dest"
+    exit 1
+  fi
+  echo "Verified SHA-256 OK."
+  install_local_archive "$dest" "$depth"
+}
+
+cmd_search() {
+  ensure_index
+  q="${1:-}"
+  awk -F'|' -v q="$q" -v instdir="$INSTALLED_DIR" '
+    !/^#/ && NF >= 7 {
+      if (q == "" || index(tolower($1), tolower(q)) > 0 || index(tolower($6), tolower(q)) > 0) {
+        marker = ""
+        cmd = "test -f \"" instdir "/" $1 ".info\""
+        if (system(cmd) == 0) marker = " [installed]"
+        printf "%-20s %-10s %8s B  %s%s\n", $1, $2, $3, $6, marker
+      }
+    }
+  ' "$INDEX_FILE"
+}
+
+cmd_list() {
+  found=0
+  for f in "$INSTALLED_DIR"/*.info; do
+    [ -f "$f" ] || continue
+    found=1
+    n=$(awk -F'=' '$1=="name"{print $2; exit}' "$f")
+    v=$(awk -F'=' '$1=="version"{print $2; exit}' "$f")
+    d=$(awk -F'=' '$1=="desc"{print $2; exit}' "$f")
+    printf "%-20s %-10s %s\n" "$n" "$v" "$d"
+  done
+  [ "$found" = "1" ] || echo "No packages installed via zpkg yet."
+}
+
+cmd_info() {
+  pkg="${1:-}"
+  [ -n "$pkg" ] || { echo "Usage: zpkg info <pkg>"; exit 1; }
+  if is_installed "$pkg"; then
+    echo "=== Installed ==="
+    cat "$INSTALLED_DIR/$pkg.info"
+  fi
+  if [ -f "$INDEX_FILE" ]; then
+    row=$(lookup_index "$pkg" || true)
+    if [ -n "$row" ]; then
+      echo "=== Repository ==="
+      printf "name=%s\nversion=%s\nsize=%s bytes\nsha256=%s\ndepends=%s\ndesc=%s\nfile=%s\n" \
+        "$(printf '%s' "$row" | cut -d'|' -f1)" \
+        "$(printf '%s' "$row" | cut -d'|' -f2)" \
+        "$(printf '%s' "$row" | cut -d'|' -f3)" \
+        "$(printf '%s' "$row" | cut -d'|' -f4)" \
+        "$(printf '%s' "$row" | cut -d'|' -f5)" \
+        "$(printf '%s' "$row" | cut -d'|' -f6)" \
+        "$(printf '%s' "$row" | cut -d'|' -f7)"
+    fi
+  fi
+}
+
+cmd_remove() {
+  pkg="${1:-}"
+  [ -n "$pkg" ] || { echo "Usage: zpkg remove <pkg>"; exit 1; }
+  is_installed "$pkg" || { echo "Package '$pkg' is not installed."; exit 1; }
+  if [ -f "$INSTALLED_DIR/$pkg.files" ]; then
+    while IFS= read -r rel; do
+      [ -n "$rel" ] || continue
+      if [ -f "/$rel" ] || [ -L "/$rel" ]; then
+        rm -f "/$rel"
+      fi
+    done < "$INSTALLED_DIR/$pkg.files"
+  fi
+  rm -f "$INSTALLED_DIR/$pkg.info" "$INSTALLED_DIR/$pkg.files"
+  echo "Removed $pkg."
+}
+
+cmd_upgrade() {
+  cmd_update
+  upgraded=0
+  for f in "$INSTALLED_DIR"/*.info; do
+    [ -f "$f" ] || continue
+    n=$(awk -F'=' '$1=="name"{print $2; exit}' "$f")
+    v=$(awk -F'=' '$1=="version"{print $2; exit}' "$f")
+    row=$(lookup_index "$n" || true)
+    [ -n "$row" ] || continue
+    rv=$(printf '%s' "$row" | cut -d'|' -f2)
+    if [ "$v" != "$rv" ]; then
+      echo "Upgrading $n: $v -> $rv"
+      install_pkg_name "$n" 0
+      upgraded=$((upgraded + 1))
+    fi
+  done
+  [ "$upgraded" -gt 0 ] || echo "All installed packages are up to date."
+}
+
+cmd="${1:-}"
+[ -n "$cmd" ] || { usage; exit 1; }
+
+case "$cmd" in
+  update) cmd_update ;;
+  search|avail) cmd_search "${2:-}" ;;
+  list) cmd_list ;;
+  info) cmd_info "${2:-}" ;;
+  install)
+    [ -n "${2:-}" ] || { echo "Usage: zpkg install <pkg|file.zpkg>"; exit 1; }
+    shift
+    for target in "$@"; do
+      install_pkg_name "$target" 0
+    done
+    ;;
+  upgrade) cmd_upgrade ;;
+  remove) cmd_remove "${2:-}" ;;
+  clean) rm -f "$CACHE_DIR"/*.zpkg "$CACHE_DIR"/*.part; echo "Cleared $CACHE_DIR." ;;
+  -h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

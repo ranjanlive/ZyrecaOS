@@ -1,0 +1,104 @@
+# ZyrecaOS Research Project (`os.zyreca.com`)
+
+A dedicated research workspace for building **ZyrecaOS (`os.zyreca.com`)** — a lightweight, universal Linux-based Operating System built from the ground up with a compiled universal **Linux 7.3.7 (`x86_64`)** kernel, pure upstream static **`musl` BusyBox `1.38.0`** (zero distro-branded userland), a custom static **C `PID 1` service manager** (`stage1_init` + `init` + `osctl` + `/etc/zyreca/services.conf` + `/var/log/`), automatic **Ethernet + saved Wi-Fi + NTP clock sync + `zram` compressed swap**, real-laptop **Wi-Fi/NIC/i915 firmware**, full **GPT/UEFI/Legacy BIOS system installer (`zyreca-install`)** & **partition manager (`zyreca-part`)**, **`zpkg`** package manager (`https://os.zyreca.com/repo/x86_64`), **`nano`**, **`curl`**, **`dropbear` SSH**, and a **hybrid BIOS + UEFI Live ISO**, with future expansion planned for `PipeWire`/`Mesa` Wayland desktop and **ARM64 (`aarch64`)** targets.
+
+---
+
+## Project Structure
+
+```text
+G:\CustomOS-Research\
+├── README.md                              # Project overview & quickstart
+├── docs\
+│   ├── BUILD_GUIDE.md                     # Complete step-by-step reproducible kernel & OS build guide
+│   ├── ZPKG_GUIDE.md                      # zpkg package format, CLI usage & os.zyreca.com repo hosting guide
+│   └── ROADMAP.md                         # Next stages: Desktop UI, ARM64
+├── src\
+│   ├── init\
+│   │   ├── stage1_init.c                  # Early initramfs C PID 1 (Live SquashFS/Overlay OR root=UUID ext4)
+│   │   ├── init.c                         # Stage-2 C PID 1 service manager (/etc/zyreca/services.conf, uevent, logs)
+│   │   ├── osctl.c                        # CLI control client (status, start/stop/restart/logs, coldplug, poweroff)
+│   │   ├── zyreca_bios_boot.c             # Legacy BIOS MBR + GPT core.img bootloader installer
+│   │   ├── ipc.h                          # Unix socket IPC & ZyrecaOS branding constants
+│   │   └── Makefile                       # Compiles stripped static musl binaries
+│   └── tools\
+│       ├── zyreca-net                     # Auto Ethernet + saved Wi-Fi (/etc/wpa_supplicant.conf) DHCP bring-up
+│       ├── zyreca-wifi                    # Wi-Fi scan/connect/saved/forget CLI (iw + wpa_supplicant + udhcpc)
+│       ├── zyreca-part                    # Interactive & CLI Partition/Disk Manager (fdisk/sfdisk/wipefs/mkfs)
+│       ├── zyreca-install                 # Guided & CLI System Installer (GPT + UEFI + Legacy BIOS + ext4)
+│       ├── zyreca-power                   # Battery, thermal, backlight brightness, CPU governor & zram manager
+│       └── zpkg                           # HTTPS .zpkg package manager (/etc/zpkg/repo.conf -> os.zyreca.com)
+├── scripts\
+│   ├── 01-install-toolchain.sh            # Install WSL2/Ubuntu kernel, musl, SquashFS & UEFI ISO tools
+│   ├── 02-configure-kernel.sh             # Configure universal modular Linux 7.3.7 (.config)
+│   ├── 03-build-kernel.sh                 # Compile bzImage + 6,082 stripped .ko modules
+│   ├── 04-build-initramfs-and-iso.sh      # Compile C PID 1 & GRUB payloads, pack SquashFS + ZyrecaOS ISO
+│   ├── 05-build-busybox.sh                # Compile upstream BusyBox 1.38.0 statically with musl-gcc
+│   ├── 06-build-network-userland.sh       # Build static musl zlib, libnl, OpenSSL, iw, wpa_supplicant, dropbear, curl
+│   ├── 07-fetch-firmware.sh               # Sparse-fetch upstream laptop Wi-Fi, NIC, Bluetooth & i915 firmware
+│   ├── 08-build-disk-tools.sh             # Build static musl dosfstools, e2fsprogs & util-linux disk/partition tools
+│   ├── 09-build-cli-extras.sh             # Build static musl ncurses-6.6 & GNU nano 8.7.1
+│   ├── build-zpkg.sh                      # Pack stage root + PKGINFO into .tar.xz .zpkg & update INDEX.txt
+│   ├── 10-build-zpkg-repo.sh              # Build static htop-3.5.3 + starter packages (zyreca-tools, amdgpu fw)
+│   ├── boot-qemu.ps1                      # Launch in QEMU (Serial, Graphical BIOS, or UEFI OVMF)
+│   └── write-usb.ps1                      # Guarded raw DD USB flasher for real UEFI/BIOS hardware
+├── source\
+│   ├── linux-7.3.7\                       # Upstream Linux 7.3.7 tarball + SHA-256
+│   ├── busybox\                           # Upstream BusyBox 1.38.0 tarball + SHA-256
+│   ├── network\                           # Upstream zlib, libnl, OpenSSL, iw, wpa_supplicant, regdb, dropbear, curl
+│   ├── disk\                              # Upstream dosfstools-4.2, e2fsprogs-1.47.4, util-linux-2.42.4
+│   └── tools\                             # Upstream ncurses-6.6, nano-8.7.1 & htop-3.5.3 + SHA-256
+├── repo\
+│   └── x86_64\                            # Deployable zpkg repository (INDEX.txt + packages/*.zpkg + SHA-256)
+└── artifacts\
+    ├── x86_64\
+    │   ├── linux-7.3.7-universal\
+    │   │   ├── vmlinuz-7.3.7-universal            # Compiled Linux 7.3.7 x86_64 kernel (~15 MB)
+    │   │   ├── initramfs-7.3.7-universal.cpio.gz  # Stage-1 C init + 25 early boot modules
+    │   │   ├── zyreca-os-7.3.7-x86_64-live.iso    # ZyrecaOS 0.4 Hybrid BIOS + UEFI Live ISO
+    │   │   ├── modules-7.3.7-universal.tar.zst    # All 6,082 stripped .ko drivers (~95 MB)
+    │   │   ├── config-7.3.7-universal             # Kernel .config used for this build
+    │   │   └── SHA256SUMS.txt                     # SHA-256 checksums for all build outputs
+    │   ├── zyreca-userland\                       # Static musl binaries (22 verified entries in SHA256SUMS.txt)
+    │   └── zyreca-firmware\                       # Laptop Wi-Fi/NIC/BT/i915 firmware + regulatory.db + WHENCE
+    └── arm64\
+        └── README.md                              # Placeholder for future ARM64 cross-compile build
+```
+
+---
+
+## Current Baseline (`x86_64` — `ZyrecaOS 0.4` / `7.3.7-universal`)
+
+- **OS Identity**: `ZyrecaOS 0.4` (`os.zyreca.com`), hostname `zyreca`
+- **Upstream Kernel Source**: Linux `7.3.7` (`3,217` built-in options, `6,082` loadable `.ko` hardware modules, `DEBUG_INFO_NONE=y`, `INSTALL_MOD_STRIP=1`)
+- **Upstream Userland Base**: Static `musl` BusyBox `1.38.0` (`407` applets), `nano` `8.7.1`, `iw` `6.17`, `wpa_supplicant` `2.12` (WPA2/WPA3), `OpenSSL` `3.6.5`, `curl` `8.23.0` + CA certs, `dropbear` `2026.94` (SSH/SCP), `dosfstools` `4.2`, `e2fsprogs` `1.47.4`, `util-linux` `2.42.4`.
+- **Custom Init & Service Manager (`PID 1`)**: Static `musl` C two-stage init (`stage1_init`, `init`, `osctl`, `zyreca-bios-boot`) with `/etc/zyreca/services.conf`, `/var/log/<svc>.log` capture, `modalias` coldplug, Netlink `uevent` hotplug, `zram` compressed swap, `ntpd` clock sync, and automatic Ethernet + saved Wi-Fi DHCP.
+- **QEMU UEFI (`OVMF.fd`) & Real Hardware Verification**:
+  - Live UEFI (`OVMF.fd`) verified `ZyrecaOS 0.4`, `/dev/zram0` swap, `nano 8.7.1`, `osctl start/logs/stop sshd`, `eth0` `10.0.2.15`, NTP `date`, and clean `osctl poweroff` (`QEMU_EXIT_CODE=0`).
+  - Also verified end-to-end `zyreca-install` onto GPT SSD booting standalone in both UEFI and Legacy BIOS with persistent `ext4` storage.
+
+---
+
+## Quick Start (Boot Archived Kernel in QEMU)
+
+Run from PowerShell on Windows (requires WSL2 `Ubuntu-24.04` with `qemu-system-x86` and `ovmf` installed):
+
+```powershell
+# Boot full Hybrid Live ISO in real UEFI (OVMF.fd) graphical window
+powershell -ExecutionPolicy Bypass -File G:\CustomOS-Research\scripts\boot-qemu.ps1 -Uefi
+
+# Boot Live ISO in Legacy BIOS graphical window
+powershell -ExecutionPolicy Bypass -File G:\CustomOS-Research\scripts\boot-qemu.ps1 -Graphical
+
+# Interactive serial terminal shell (type 'osctl status' or 'osctl poweroff')
+powershell -ExecutionPolicy Bypass -File G:\CustomOS-Research\scripts\boot-qemu.ps1
+```
+
+To boot on a **real UEFI/BIOS laptop/PC** via USB:
+1. Write `zyreca-os-7.3.7-x86_64-live.iso` to a USB drive using [write-usb.ps1](scripts/write-usb.ps1), **Rufus (DD Image mode)**, `dd`, or Ventoy.
+2. Disable **Secure Boot** in UEFI/BIOS settings (needed until you sign the kernel/GRUB with a Machine Owner Key).
+3. Boot from the USB drive — `Stage 1` probes USB/NVMe/AHCI/HID drivers, mounts the live `SquashFS`, and drops into `ZyrecaOS C PID 1`.
+
+## Reproducing the Build from Scratch
+
+See [docs\BUILD_GUIDE.md](docs/BUILD_GUIDE.md) for the exact step-by-step commands, or run scripts `01` through `04` inside WSL2 `Ubuntu-24.04`.
