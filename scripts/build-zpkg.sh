@@ -31,7 +31,7 @@ EOF
 
 FILENAME="${NAME}-${VER}-x86_64.zpkg"
 OUT_FILE="$PKG_DIR/$FILENAME"
-tar -C "$WORK_STAGE" -cJf "$OUT_FILE" .
+tar --owner=0 --group=0 -C "$WORK_STAGE" -cJf "$OUT_FILE" .
 
 BYTES=$(stat -c%s "$OUT_FILE")
 SHA=$(sha256sum "$OUT_FILE" | awk '{print $1}')
