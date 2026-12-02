@@ -36,14 +36,14 @@ usage() {
   cat << 'EOF'
 zpkg - ZyrecaOS Package Manager (os.zyreca.com)
 Usage:
-  zpkg [opts] update              Download & verify signed INDEX.txt (Ed25519)
-  zpkg [opts] search [keyword]    Search available packages
-  zpkg list                       List installed packages
-  zpkg info <pkg>                 Show package metadata
-  zpkg [opts] install <pkg|file>  Install package (deps + Ed25519 + SHA-256)
-  zpkg [opts] upgrade             Upgrade outdated installed packages
-  zpkg remove <pkg>               Uninstall package cleanly
-  zpkg clean                      Clear cached .zpkg archives
+  zpkg [opts] update                 Download & verify signed INDEX.txt (Ed25519)
+  zpkg [opts] search [keyword]       Search available packages
+  zpkg list                          List installed packages
+  zpkg info <pkg>                    Show package metadata
+  zpkg [opts] install <pkg|file|url> Install package (name, .zpkg file, or HTTPS URL)
+  zpkg [opts] upgrade                Upgrade outdated installed packages
+  zpkg remove <pkg>                  Uninstall package cleanly
+  zpkg clean                         Clear cached .zpkg archives
 
 Global options (before subcommand, or --reinstall after install):
   --repo <url>      Override repository URL
@@ -172,13 +172,44 @@ install_pkg_name() {
   local target="$1"
   local depth="${2:-0}"
   local force_self="${3:-$REINSTALL}"
-  local row r_ver r_bytes r_sha r_deps r_file cur_ver dep dest actual_sha
+  local row r_ver r_bytes r_sha r_deps r_file r_url dl_url cur_ver dep dest actual_sha
   [ "$depth" -le 12 ] || { echo "Dependency cycle or depth exceeded (>12)!"; exit 1; }
 
   if [ -f "$target" ]; then
     install_local_archive "$target" "$depth"
     return 0
   fi
+
+  case "$target" in
+    http://*|https://*)
+      local url_base url_clean url_dest sha_url exp_sha
+      url_clean="${target%%\?*}"
+      url_base=$(basename "$url_clean")
+      case "$url_base" in
+        *.zpkg) ;;
+        *) url_base="remote-pkg-$$.zpkg" ;;
+      esac
+      url_dest="$CACHE_DIR/$url_base"
+      printf "==> Downloading %s ...\n" "$target"
+      curl -fL --progress-bar --connect-timeout 15 "$target" -o "$url_dest.part"
+      mv "$url_dest.part" "$url_dest"
+      sha_url="${target}.sha256"
+      exp_sha=$(curl -fsSL --connect-timeout 5 "$sha_url" 2>/dev/null | awk '{print $1; exit}' || true)
+      if [ -n "$exp_sha" ] && [ "${#exp_sha}" -eq 64 ]; then
+        actual_sha=$(sha256sum "$url_dest" | awk '{print $1}')
+        if [ "$actual_sha" != "$exp_sha" ]; then
+          echo "SHA-256 MISMATCH for $url_base!"
+          echo "  expected: $exp_sha"
+          echo "  actual:   $actual_sha"
+          rm -f "$url_dest"
+          exit 1
+        fi
+        echo "  [OK] Remote .sha256 verified."
+      fi
+      install_local_archive "$url_dest" "$depth"
+      return 0
+      ;;
+  esac
 
   row=$(lookup_index "$target" || true)
   [ -n "$row" ] || { echo "Package '$target' not found in index ($INDEX_FILE). Run 'zpkg update' first."; exit 1; }
@@ -188,6 +219,7 @@ install_pkg_name() {
   r_sha=$(printf '%s' "$row" | cut -d'|' -f4)
   r_deps=$(printf '%s' "$row" | cut -d'|' -f5)
   r_file=$(printf '%s' "$row" | cut -d'|' -f7)
+  r_url=$(printf '%s' "$row" | cut -d'|' -f8 || true)
 
   if is_installed "$target" && [ "$force_self" != "1" ]; then
     cur_ver=$(installed_version "$target" || true)
@@ -208,8 +240,9 @@ install_pkg_name() {
   fi
 
   dest="$CACHE_DIR/$r_file"
+  dl_url="${r_url:-$REPO_URL/packages/$r_file}"
   printf "==> Downloading %s (%s)...\n" "$r_file" "$(human_size "$r_bytes")"
-  curl -fL --connect-timeout 10 "$REPO_URL/packages/$r_file" -o "$dest.part"
+  curl -fL --progress-bar --connect-timeout 15 "$dl_url" -o "$dest.part"
   mv "$dest.part" "$dest"
 
   actual_sha=$(sha256sum "$dest" | awk '{print $1}')
@@ -337,7 +370,7 @@ case "$cmd" in
         *) targets="$targets $1"; shift ;;
       esac
     done
-    [ -n "$targets" ] || { echo "Usage: zpkg install <pkg|file.zpkg>"; exit 1; }
+    [ -n "$targets" ] || { echo "Usage: zpkg install <pkg|file.zpkg|https://url>"; exit 1; }
     for target in $targets; do
       install_pkg_name "$target" 0 "$REINSTALL"
     done

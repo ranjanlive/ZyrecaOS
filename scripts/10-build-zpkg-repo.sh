@@ -85,7 +85,7 @@ ln -sf /sbin/poweroff "$ST_TOOLS/bin/halt"
 ln -sf /sbin/reboot "$ST_TOOLS/bin/reboot"
 rm -f "$REPO_DIR/packages"/zyreca-tools-*.zpkg
 bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-  zyreca-tools "0.5.0" "$ST_TOOLS" "ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo" "" "$REPO_DIR"
+  zyreca-tools "0.5.1" "$ST_TOOLS" "ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, URL-capable signed zpkg & C sudo" "" "$REPO_DIR"
 rm -rf "$ST_TOOLS"
 
 echo "=== 3/5 Packaging zyreca-base (core PID 1, BusyBox, OpenSSL, libs & stateless configs) ==="
@@ -147,7 +147,7 @@ if [ -d "$FW_REPO/.git" ]; then
   mkdir -p "$ST_AMD/lib/firmware"
   [ -d "$FW_REPO/amdgpu" ] && cp -a "$FW_REPO/amdgpu" "$ST_AMD/lib/firmware/"
   [ -d "$FW_REPO/radeon" ] && cp -a "$FW_REPO/radeon" "$ST_AMD/lib/firmware/"
-  bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
+  XZ_OPT="-9e -T1" bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
     zyreca-fw-amdgpu "2026.12" "$ST_AMD" "AMD Radeon (amdgpu & radeon) GPU firmware blobs" "" "$REPO_DIR"
   rm -rf "$ST_AMD"
 fi

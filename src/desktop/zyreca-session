@@ -74,7 +74,8 @@ RC=$?
 if [ "$RC" -ne 0 ] && [ -z "${WLR_RENDERER:-}" ]; then
   cp -f "$WM_LOG" "${WM_LOG}.prev" 2>/dev/null || true
   echo "zyreca-session: primary renderer exited ($RC); retrying with WLR_RENDERER=pixman..." >&2
-  WLR_RENDERER=pixman zyreca-wm "$@" >"$WM_LOG" 2>&1
+  export WLR_RENDERER=pixman
+  zyreca-wm "$@" >"$WM_LOG" 2>&1
   RC=$?
 fi
 set -e

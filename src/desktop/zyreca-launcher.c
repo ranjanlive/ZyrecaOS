@@ -56,6 +56,15 @@ static const char *const CMD_NET[] = {
 static const char *const CMD_UPGRADE[] = {
 	"foot", "-e", "sh", "-c", "zyreca-upgrade; echo \"Press Enter...\"; read _", NULL
 };
+static const char *const CMD_BROWSER[] = {
+	"sh", "-c",
+	"if command -v chromium >/dev/null 2>&1; then exec chromium >/tmp/chromium.log 2>&1; "
+	"else exec foot -e sh -c 'echo \"Chromium is not installed yet.\"; echo \"\"; "
+	"echo \"Install via GitHub Release URL:\"; "
+	"echo \"  zpkg install https://github.com/ranjanlive/ZyrecaOS/releases/latest/download/chromium-136.0.7103.113-x86_64.zpkg\"; "
+	"echo \"\"; echo \"Press Enter...\"; read _'; fi",
+	NULL
+};
 static const char *const CMD_PART[] = {
 	"foot", "-e", "sh", "-c", "zyreca-part; echo \"Press Enter...\"; read _", NULL
 };
@@ -68,6 +77,7 @@ static const char *const CMD_EXIT_WM[] = {
 
 static const struct launcher_item APP_ITEMS[] = {
 	{ "Terminal",          "Wayland terminal emulator (foot)",          "APP",  CMD_TERM,    false },
+	{ "Browser",           "Chromium web browser (Wayland)",            "WEB",  CMD_BROWSER, false },
 	{ "System Monitor",    "Live CPU, memory & processes (htop)",       "SYS",  CMD_HTOP,    false },
 	{ "System Info",       "Kernel, OS release & hardware (zyreca-info)", "SYS", CMD_INFO,   false },
 	{ "Package Manager",   "List & manage packages (zpkg)",             "PKG",  CMD_ZPKG,    false },

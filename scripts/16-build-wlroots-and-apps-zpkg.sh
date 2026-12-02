@@ -138,7 +138,7 @@ ln -sf /usr/bin/zyreca-session "$ST/usr/bin/startgui"
 
 rm -rf "$REPO_DIR/packages"/zyreca-desktop-*.zpkg
 bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-  zyreca-desktop "0.5.2" "$ST" "ZyrecaOS custom Wayland compositor (zyreca-wm), top bar, dock, launcher & PipeWire desktop" "wlroots,foot,pipewire" "$REPO_DIR"
+  zyreca-desktop "0.5.3" "$ST" "ZyrecaOS custom Wayland compositor (zyreca-wm), top bar, dock, launcher & PipeWire desktop" "wlroots,foot,pipewire" "$REPO_DIR"
 rm -rf "$ST"
 
 echo "=== Milestone 3B+3C packages complete ==="

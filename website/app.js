@@ -54,26 +54,26 @@ const FALLBACK_PACKAGES = [
   {
     name: "htop",
     version: "3.5.3",
-    bytes: 237008,
-    sha256: "9d30c099ff759ad0f62a1a4592d730db33e7f9fa4c5321b4887b5666eb0c67c7",
+    bytes: 236876,
+    sha256: "04338ad5dcae969d4ab62b23908d58c0a55c5de258049d273227384861aa3c77",
     depends: "",
     desc: "Interactive static system & process monitor",
     filename: "htop-3.5.3-x86_64.zpkg"
   },
   {
     name: "zyreca-tools",
-    version: "0.5.0",
-    bytes: 68960,
-    sha256: "11cb657bbb702ee7f1b6ba01bb7a6620d7cc4e9a46013555aa8490537e4f11df",
+    version: "0.5.1",
+    bytes: 69260,
+    sha256: "6abae261a10caaa237ecd7ae08cb4cf8faccdbceaa928f128b393426470b1ea5",
     depends: "",
-    desc: "ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo",
-    filename: "zyreca-tools-0.5.0-x86_64.zpkg"
+    desc: "ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, URL-capable signed zpkg & C sudo",
+    filename: "zyreca-tools-0.5.1-x86_64.zpkg"
   },
   {
     name: "zyreca-fw-amdgpu",
     version: "2026.12",
-    bytes: 25541176,
-    sha256: "1c64486b5a2e9fe0693085c2b82f6a9b32524253c6ede9a24e1ff7af1672c649",
+    bytes: 14067560,
+    sha256: "47869fbc4ee103eab9bcb17780652aab9615825f04c2505278f3ae8b05a7ac96",
     depends: "",
     desc: "AMD Radeon (amdgpu & radeon) GPU firmware blobs",
     filename: "zyreca-fw-amdgpu-2026.12-x86_64.zpkg"
@@ -111,7 +111,8 @@ function parseIndexText(text) {
       sha256: parts[3],
       depends: parts[4],
       desc: parts[5],
-      filename: parts[6]
+      filename: parts[6],
+      url: parts[7] || ""
     });
   }
   return rows;
@@ -143,8 +144,8 @@ function renderRepoTable(filter = "") {
         <td style="color:var(--text-muted);">${escapeHtml(pkg.desc)}</td>
         <td>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button type="button" class="copy-btn" data-copy="zpkg install ${escapeHtml(pkg.name)}">Copy install</button>
-            <a class="btn btn-ghost btn-sm" href="./repo/x86_64/packages/${encodeURIComponent(pkg.filename)}" download>.zpkg</a>
+            <button type="button" class="copy-btn" data-copy="zpkg install ${escapeHtml(pkg.url || pkg.name)}">Copy install</button>
+            <a class="btn btn-ghost btn-sm" href="${escapeHtml(pkg.url || `./repo/x86_64/packages/${encodeURIComponent(pkg.filename)}`)}" download>.zpkg</a>
           </div>
         </td>
       </tr>`

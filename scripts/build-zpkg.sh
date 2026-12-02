@@ -37,7 +37,7 @@ EOF
 FILENAME="${NAME}-${VER}-x86_64.zpkg"
 OUT_FILE="$PKG_DIR/$FILENAME"
 # Omit top-level '.' entry so extracting onto '/' never alters '/' permissions
-(cd "$WORK_STAGE" && find . -mindepth 1 -maxdepth 1 -printf '%P\0' | tar --null --owner=0 --group=0 -cJf "$OUT_FILE" --files-from=-)
+(cd "$WORK_STAGE" && find . -mindepth 1 -maxdepth 1 -printf '%P\0' | XZ_OPT="${XZ_OPT:--T0}" tar --null --owner=0 --group=0 -cJf "$OUT_FILE" --files-from=-)
 
 BYTES=$(stat -c%s "$OUT_FILE")
 if [ "${ALLOW_OVERSIZE:-0}" != "1" ] && [ "$BYTES" -ge "$MAX_BYTES" ]; then

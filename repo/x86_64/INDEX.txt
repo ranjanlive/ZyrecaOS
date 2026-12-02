@@ -25,13 +25,13 @@ wayland-base|1.23.0|608876|164e569ffa2b25dc4484d6a6a992efd7eab7fcaf790ef724dcfa2
 gui-drm|2.4.124|299740|047394c89534cf7e8e3f6d2715cbf4d7cf121a7921e2cf61f2eabf0f86a33525|musl-libc|libdrm, libpciaccess & pixman GPU/2D acceleration libs|gui-drm-2.4.124-x86_64.zpkg
 mesa-dri|24.3.4|5685792|fac7828027f1bb1a4216d6cb728bda2a5dfcea6e1125e123d63fc83335f83590|wayland-base,zyreca-input-seat,gui-drm|Mesa 24.3.4 OpenGL ES 2.0 / EGL / GBM GPU drivers (iris, crocus, virgl, softpipe)|mesa-dri-24.3.4-x86_64.zpkg
 pipewire|1.2.7|1186620|f184c330c09c1b92a150ffea116adaab0a7f457a13addbd4343378d14b9888b2|alsa-utils|PipeWire 1.2.7 low-latency audio routing daemon & ALSA bridge|pipewire-1.2.7-x86_64.zpkg
-htop|3.5.3|237008|bf2ec386ca0fd7d0d01d64dfb435aaa9e88ed58369cd966d0ca59f82a32702ad||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
-zyreca-base|0.5.0|8412028|ff1cdd6ced6eeab61ea95d278c498f3c22e5cd4d6166e030bec11ba218e80ac0|zyreca-tools|ZyrecaOS base PID 1, BusyBox, OpenSSL 3.6.5, musl libs & shell defaults|zyreca-base-0.5.0-x86_64.zpkg
-zyreca-kernel|7.3.7|16384552|acc961e4eaf9b21d730d8bf1decf465a90addd3b9aa516d1beb2e990149fef2c||ZyrecaOS Linux 7.3.7 universal kernel + Stage-1 initramfs|zyreca-kernel-7.3.7-x86_64.zpkg
-zyreca-fw-amdgpu|2026.12|25541688|0a9b259cbb49bb73efd436f5d49eacb0ccf860e8aaa235fefb2d8997ba4c85ae||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg
 zyreca-fonts-cairo|1.18.2|1678872|1f8fde3a886031924da8afa0400e607a9a7420ffad486afb198de4ef66c07890|wayland-base,gui-drm|Cairo 1.18, FreeType, Fontconfig, DejaVu fonts & fcft UI text stack|zyreca-fonts-cairo-1.18.2-x86_64.zpkg
 wlroots|0.18.2|336608|88ebf851a99cd2c33ae94687dfbdeea2f7ce63bf4616cd4b0f24a1e81029c56a|wayland-base,zyreca-input-seat,gui-drm,mesa-dri|Modular Wayland compositor library (DRM/libinput/GLES2/Pixman)|wlroots-0.18.2-x86_64.zpkg
 foot|1.20.2|196664|90573a1c05db78974afee83791e69ca656d3330fe78111a7ed7f8b6f644d23bd|wayland-base,zyreca-input-seat,zyreca-fonts-cairo|Fast native Wayland terminal emulator (Zyreca dark + lime theme)|foot-1.20.2-x86_64.zpkg
 zyreca-input-seat|0.5.2|716344|dd3f78d185c915bddd944d7ad2d9f36b021c78fe44b37c53f4592013e6d74c91|wayland-base|seatd, libudev-zero, libevdev, libinput & libxkbcommon input stack|zyreca-input-seat-0.5.2-x86_64.zpkg
-zyreca-desktop|0.5.2|31024|ae4c51bc57e00c25c2f19bb66669e36dd6c7955910eef31057a9436fe850e750|wlroots,foot,pipewire|ZyrecaOS custom Wayland compositor (zyreca-wm), top bar, dock, launcher & PipeWire desktop|zyreca-desktop-0.5.2-x86_64.zpkg
-zyreca-tools|0.5.0|68968|5428e64db131c6ce9bc4c28a7f313e336b456aa6b4d6b7d60ac3ac4397b776f2||ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, signed zpkg & C sudo|zyreca-tools-0.5.0-x86_64.zpkg
+zyreca-desktop|0.5.3|31272|75216ea026b5a34187995822f332b9e227e7daf4034250ad41b68393a6a3737b|wlroots,foot,pipewire|ZyrecaOS custom Wayland compositor (zyreca-wm), top bar, dock, launcher & PipeWire desktop|zyreca-desktop-0.5.3-x86_64.zpkg
+htop|3.5.3|236876|04338ad5dcae969d4ab62b23908d58c0a55c5de258049d273227384861aa3c77||Interactive static system & process monitor|htop-3.5.3-x86_64.zpkg
+zyreca-tools|0.5.1|69260|6abae261a10caaa237ecd7ae08cb4cf8faccdbceaa928f128b393426470b1ea5||ZyrecaOS CLI tools, zyreca-info, zyreca-upgrade, URL-capable signed zpkg & C sudo|zyreca-tools-0.5.1-x86_64.zpkg
+zyreca-base|0.5.0|9406524|753cfcc4e7f99adf0dcfabbe28635bb79608c8f5bd8e8e12773a5f78fafe2750|zyreca-tools|ZyrecaOS base PID 1, BusyBox, OpenSSL 3.6.5, musl libs & shell defaults|zyreca-base-0.5.0-x86_64.zpkg
+zyreca-kernel|7.3.7|16385192|534875e95db586951e2b7e6cbe8e6f7fde200a7d6ff5af816513f6d3ffa8bf97||ZyrecaOS Linux 7.3.7 universal kernel + Stage-1 initramfs|zyreca-kernel-7.3.7-x86_64.zpkg
+zyreca-fw-amdgpu|2026.12|14067560|47869fbc4ee103eab9bcb17780652aab9615825f04c2505278f3ae8b05a7ac96||AMD Radeon (amdgpu & radeon) GPU firmware blobs|zyreca-fw-amdgpu-2026.12-x86_64.zpkg

@@ -20,6 +20,7 @@
 - [x] Upgrade CLI & tooling (`ZyrecaOS 0.5`): `zyreca-upgrade` (`zyreca-base` + `zyreca-kernel` OTA & live-to-SSD), `zyreca-info`, Ed25519-signed `zpkg update` (`INDEX.txt.sig`), BusyBox ash history/colors, `apk2zpkg`, hardware/audio (`pciutils`, `usbutils`, `alsa-utils`, `ethtool`, `rfkill`), and dev utilities (`git` HTTPS, `tmux`, `vim`, `bash`, `tree`, `unzip`, `rsync`)
 - [x] Add `PipeWire 1.2.7` audio, `Mesa 24.3.4` (`OpenGL ES 3.1` / `EGL` / `GBM`), `seatd 0.9.1`, `wlroots 0.18.2`, `foot 1.20.2`, and custom C Wayland compositor (`zyreca-wm`) + `zyreca-bar` / `zyreca-dock` / `zyreca-launcher` desktop UI
 - [x] Idle Desktop RAM verified at **122 MB** in UEFI VirtIO-GPU QEMU (separate CLI `387 MB` and Desktop `404 MB` ISOs)
+- [x] Add direct `zpkg install <https-url>` package installation (`.sha256` verified) + standalone native Wayland **Chromium (`136.0.7103.113`)** `.zpkg` builder (`scripts/17-build-chromium-zpkg.sh`) for GitHub Releases + `Browser` entry in `zyreca-launcher`
 
 ## Phase 4: ARM64 (`aarch64`) Expansion
 - [ ] Install `gcc-aarch64-linux-gnu` cross-compiler in WSL2
