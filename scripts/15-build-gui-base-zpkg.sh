@@ -243,6 +243,10 @@ s = s.replace(
     "    sysname = strrchr(path, '/') + 1;",
     "    char *sys_slash = strrchr(path, '/'); sysname = sys_slash ? sys_slash + 1 : path;"
 )
+s = s.replace(
+    "    else if (test_bit(ev_bits, EV_ABS)) {",
+    "    if (test_bit(ev_bits, EV_ABS)) {"
+)
 dev_c.write_text(s)
 
 enum_c = d / "udev_enumerate.c"
@@ -399,7 +403,7 @@ PY
   strip_tree "$ST"
   rm -f "$REPO_DIR/packages"/zyreca-input-seat-*.zpkg
   bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-    zyreca-input-seat "0.5.1" "$ST" "seatd, libudev-zero, libevdev, libinput & libxkbcommon input stack" "wayland-base" "$REPO_DIR"
+    zyreca-input-seat "0.5.2" "$ST" "seatd, libudev-zero, libevdev, libinput & libxkbcommon input stack" "wayland-base" "$REPO_DIR"
   rm -rf "$ST"
 fi
 

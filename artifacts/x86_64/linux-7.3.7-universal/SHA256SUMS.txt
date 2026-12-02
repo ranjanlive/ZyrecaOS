@@ -1,7 +1,7 @@
 bf7c9b0a2d52a0c85671d77695f4b3fedbdb119b79cce3f9115a86cffd88dfb9  zyreca-os-7.3.7-x86_64-cli.iso
-7203c204d387095d56574fe00f09cd839ad52f591c738accec3f52943d84598e  zyreca-os-7.3.7-x86_64-desktop.iso
+701eb71933aba1a1380ebc0a2ab17dedba1902e927bfeb17d321bf17ac4e7b55  zyreca-os-7.3.7-x86_64-desktop.iso
 bf7c9b0a2d52a0c85671d77695f4b3fedbdb119b79cce3f9115a86cffd88dfb9  zyreca-os-7.3.7-x86_64-live.iso
 8d95c2683899e417817f14584caf5926ff5b0af936f4a76817f6722fda5d8fc6  vmlinuz-7.3.7-universal
-b068ffd36ab27b63ba3ad3269c58d9676ca78d13d6791e0502d4498cee334da8  initramfs-7.3.7-universal.cpio.gz
+87049d1341cb91a548d0dc280c129304d0412f215b3142fc8b967a453d9b32d8  initramfs-7.3.7-universal.cpio.gz
 3e94006dacbb9c90b370dd6d0c584008e0a92ef26a12956c986385fa61432dd4  modules-7.3.7-universal.tar.zst
 f1d1f64f882bfa1cb79c83929a0f844f6ba0e24096d7fa54100f7d6221ba3e00  config-7.3.7-universal

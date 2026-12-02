@@ -18,7 +18,9 @@
 #include <unistd.h>
 
 #include <wayland-server-core.h>
+#include <libinput.h>
 #include <wlr/backend.h>
+#include <wlr/backend/libinput.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
@@ -77,6 +79,7 @@ struct zyreca_server {
 
 	struct wlr_cursor *cursor;
 	struct wlr_xcursor_manager *cursor_mgr;
+	struct wlr_surface *prev_pointer_surface;
 	struct wl_listener cursor_motion;
 	struct wl_listener cursor_motion_absolute;
 	struct wl_listener cursor_button;
@@ -459,13 +462,19 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 	struct wlr_seat *seat = server->seat;
 
 	uint32_t keycode = event->keycode + 8;
-	const xkb_keysym_t *syms;
-	int nsyms = xkb_state_key_get_syms(kb->wlr_keyboard->xkb_state, keycode, &syms);
+	const xkb_keysym_t *syms = NULL;
+	int nsyms = kb->wlr_keyboard->xkb_state
+		? xkb_state_key_get_syms(kb->wlr_keyboard->xkb_state, keycode, &syms)
+		: 0;
 
 	bool handled = false;
 	uint32_t mods = wlr_keyboard_get_modifiers(kb->wlr_keyboard);
 	if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		for (int i = 0; i < nsyms; i++) {
+			if (syms[i] == XKB_KEY_Escape && server->cursor_mode != ZYRECA_CURSOR_PASSTHROUGH) {
+				server->cursor_mode = ZYRECA_CURSOR_PASSTHROUGH;
+				server->grabbed_toplevel = NULL;
+			}
 			if (handle_keybinding(server, mods, syms[i])) {
 				handled = true;
 				break;
@@ -524,11 +533,23 @@ static void server_new_keyboard(struct zyreca_server *server, struct wlr_input_d
 static void server_new_input(struct wl_listener *listener, void *data) {
 	struct zyreca_server *server = wl_container_of(listener, server, new_input);
 	struct wlr_input_device *device = data;
+	wlr_log(WLR_INFO, "Input attached: %s (type=%d)",
+		device->name ? device->name : "unknown", (int)device->type);
 	switch (device->type) {
 	case WLR_INPUT_DEVICE_KEYBOARD:
 		server_new_keyboard(server, device);
 		break;
 	case WLR_INPUT_DEVICE_POINTER:
+		if (wlr_input_device_is_libinput(device)) {
+			struct libinput_device *ldev = wlr_libinput_get_device_handle(device);
+			if (ldev && libinput_device_config_tap_get_finger_count(ldev) > 0) {
+				libinput_device_config_tap_set_enabled(ldev, LIBINPUT_CONFIG_TAP_ENABLED);
+				libinput_device_config_dwt_set_enabled(ldev, LIBINPUT_CONFIG_DWT_ENABLED);
+			}
+		}
+		wlr_cursor_attach_input_device(server->cursor, device);
+		break;
+	case WLR_INPUT_DEVICE_TOUCH:
 		wlr_cursor_attach_input_device(server->cursor, device);
 		break;
 	default:
@@ -654,8 +675,16 @@ static void process_cursor_motion(struct zyreca_server *server, uint32_t time) {
 	double sx = 0, sy = 0;
 	struct wlr_surface *surface = NULL;
 	toplevel_at(server, server->cursor->x, server->cursor->y, &surface, &sx, &sy, NULL, NULL);
+	if (surface != server->prev_pointer_surface) {
+		server->prev_pointer_surface = surface;
+		if (server->cursor_mgr) {
+			wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, "default");
+		}
+	}
 	if (!surface) {
-		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, "default");
+		if (server->cursor_mgr) {
+			wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, "default");
+		}
 		wlr_seat_pointer_clear_focus(server->seat);
 	} else {
 		wlr_seat_pointer_notify_enter(server->seat, surface, sx, sy);
@@ -909,6 +938,7 @@ static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
 static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct zyreca_toplevel *tl = wl_container_of(listener, tl, destroy);
+	if (tl == tl->server->grabbed_toplevel) reset_cursor_mode(tl->server);
 	wl_list_remove(&tl->map.link);
 	wl_list_remove(&tl->unmap.link);
 	wl_list_remove(&tl->commit.link);
@@ -1221,6 +1251,9 @@ int main(int argc, char *argv[]) {
 	server.cursor = wlr_cursor_create();
 	wlr_cursor_attach_output_layout(server.cursor, server.output_layout);
 	server.cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
+	if (server.cursor_mgr) {
+		wlr_xcursor_manager_load(server.cursor_mgr, 1);
+	}
 	server.cursor_mode = ZYRECA_CURSOR_PASSTHROUGH;
 
 	server.cursor_motion.notify = server_cursor_motion;
@@ -1249,6 +1282,11 @@ int main(int argc, char *argv[]) {
 		wlr_backend_destroy(server.backend);
 		wl_display_destroy(server.wl_display);
 		return 1;
+	}
+
+	if (server.cursor_mgr) {
+		wlr_cursor_warp(server.cursor, NULL, 640.0, 400.0);
+		wlr_cursor_set_xcursor(server.cursor, server.cursor_mgr, "default");
 	}
 
 	setenv("WAYLAND_DISPLAY", socket, true);
