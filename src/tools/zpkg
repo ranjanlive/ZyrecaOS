@@ -30,7 +30,13 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-mkdir -p "$INSTALLED_DIR" "$CACHE_DIR" /etc/zpkg
+require_root() {
+  if [ "$(id -u)" != "0" ]; then
+    echo "Permission denied: run as root or via 'sudo zpkg $*'" >&2
+    exit 1
+  fi
+  mkdir -p "$INSTALLED_DIR" "$CACHE_DIR" /etc/zpkg
+}
 
 usage() {
   cat << 'EOF'
@@ -107,6 +113,11 @@ cmd_update() {
 
 ensure_index() {
   if [ ! -f "$INDEX_FILE" ]; then
+    if [ "$(id -u)" != "0" ]; then
+      echo "Package index not synced yet. Run 'sudo zpkg update' first." >&2
+      exit 1
+    fi
+    mkdir -p "$INSTALLED_DIR" "$CACHE_DIR" /etc/zpkg
     cmd_update
   fi
 }
@@ -355,11 +366,12 @@ cmd="${1:-}"
 [ -n "$cmd" ] || { usage; exit 1; }
 
 case "$cmd" in
-  update) cmd_update ;;
+  update) require_root "$@"; cmd_update ;;
   search|avail) cmd_search "${2:-}" ;;
   list) cmd_list ;;
   info) cmd_info "${2:-}" ;;
   install)
+    require_root "$@"
     shift
     targets=""
     while [ "$#" -gt 0 ]; do
@@ -375,9 +387,9 @@ case "$cmd" in
       install_pkg_name "$target" 0 "$REINSTALL"
     done
     ;;
-  upgrade) cmd_upgrade ;;
-  remove) cmd_remove "${2:-}" ;;
-  clean) rm -f "$CACHE_DIR"/*.zpkg "$CACHE_DIR"/*.part; echo "Cleared $CACHE_DIR." ;;
+  upgrade) require_root "$@"; cmd_upgrade ;;
+  remove) require_root "$@"; cmd_remove "${2:-}" ;;
+  clean) require_root "$@"; rm -f "$CACHE_DIR"/*.zpkg "$CACHE_DIR"/*.part; echo "Cleared $CACHE_DIR." ;;
   -h|--help) usage ;;
   *) usage; exit 1 ;;
 esac
