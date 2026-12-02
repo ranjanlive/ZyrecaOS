@@ -13,14 +13,14 @@ STRIP     := $(XTOOLS)/bin/x86_64-linux-musl-strip
 XDG_XML   ?= $(GUISYS)/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
 LAYER_XML ?= $(WORK)/gui_build/wlroots/wlroots-0.18.2/protocol/wlr-layer-shell-unstable-v1.xml
 
-CFLAGS    := -std=c11 -Os -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -DWLR_USE_UNSTABLE \
+CFLAGS    := -std=c11 -Os -Wall -Wextra -Werror -DWLR_USE_UNSTABLE \
              -I. -I$(GEN_DIR) -I$(GUISYS)/usr/include
 LDFLAGS   := -L$(GUISYS)/usr/lib -Wl,-rpath,/usr/lib -Wl,-rpath-link,$(GUISYS)/usr/lib
 
-WM_CFLAGS   := $(CFLAGS) $(shell $(PKGCFG) --cflags wlroots-0.18 wayland-server xkbcommon pixman-1 2>/dev/null)
+WM_CFLAGS   := $(CFLAGS) -D_GNU_SOURCE $(shell $(PKGCFG) --cflags wlroots-0.18 wayland-server xkbcommon pixman-1 2>/dev/null)
 WM_LIBS     := $(shell $(PKGCFG) --libs wlroots-0.18 wayland-server xkbcommon pixman-1 2>/dev/null)
 
-UI_CFLAGS   := $(CFLAGS) $(shell $(PKGCFG) --cflags wayland-client cairo xkbcommon 2>/dev/null)
+UI_CFLAGS   := $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(shell $(PKGCFG) --cflags wayland-client cairo xkbcommon 2>/dev/null)
 BAR_LIBS    := $(shell $(PKGCFG) --libs wayland-client cairo 2>/dev/null)
 LAUNCH_LIBS := $(shell $(PKGCFG) --libs wayland-client cairo xkbcommon 2>/dev/null)
 

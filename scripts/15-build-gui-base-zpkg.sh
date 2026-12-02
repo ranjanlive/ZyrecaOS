@@ -203,9 +203,137 @@ if [ "$FORCE" = "1" ] || [ ! -f "$GUISYS/usr/lib/libinput.so.10" ] || ! pkg_done
   DESTDIR="$GUISYS" ninja -C "$GUIBLD/seatd/build" install
   DESTDIR="$ST" ninja -C "$GUIBLD/seatd/build" install
 
-  # libudev-zero 1.0.3
+  # libudev-zero 1.0.3 (patched for musl single-pass safe device scan & bounds safety)
   rm -rf "$GUIBLD/libudev" && mkdir -p "$GUIBLD/libudev"
   tar -xf "$SRC/libudev-zero-1.0.3.tar.gz" -C "$GUIBLD/libudev"
+  python3 - "$GUIBLD/libudev/libudev-zero-1.0.3" << 'PY'
+import pathlib, sys
+d = pathlib.Path(sys.argv[1])
+
+dev_c = d / "udev_device.c"
+s = dev_c.read_text()
+s = s.replace(
+    "    path = syspath + 5;",
+    "    if (strlen(syspath) <= 5) { free(syspath); return NULL; }\n    path = syspath + 5;"
+)
+s = s.replace(
+"""    len = readlink(path, link, sizeof(link));
+
+    if (len == -1) {
+        return NULL;
+    }
+
+    link[len] = '\\0';
+    return strdup(strrchr(link, '/') + 1);""",
+"""    len = readlink(path, link, sizeof(link) - 1);
+
+    if (len <= 0) {
+        return NULL;
+    }
+
+    link[len] = '\\0';
+    char *slash = strrchr(link, '/');
+    return strdup(slash ? slash + 1 : link);"""
+)
+s = s.replace(
+    "        line[strlen(line) - 1] = '\\0';",
+    "        size_t slen = strlen(line); if (slen > 0 && line[slen - 1] == '\\n') line[slen - 1] = '\\0';"
+)
+s = s.replace(
+    "    sysname = strrchr(path, '/') + 1;",
+    "    char *sys_slash = strrchr(path, '/'); sysname = sys_slash ? sys_slash + 1 : path;"
+)
+dev_c.write_text(s)
+
+enum_c = d / "udev_enumerate.c"
+es = enum_c.read_text()
+old_scan = """static int scan_devices(struct udev_enumerate *udev_enumerate, const char *path)
+{
+    struct udev_enumerate_thread *thread;
+    pthread_mutex_t mutex;
+    int i, cnt, ret = 1;
+    struct dirent **de;
+
+    cnt = scandir(path, &de, filter_dot, NULL);
+
+    if (cnt == -1) {
+        return 0;
+    }
+
+    thread = calloc(cnt, sizeof(*thread));
+
+    if (!thread) {
+        ret = 0;
+        goto free_de;
+    }
+
+    pthread_mutex_init(&mutex, NULL);
+
+    for (i = 0; i < cnt; i++) {
+        thread[i].mutex = &mutex;
+        thread[i].udev_enumerate = udev_enumerate;
+
+        snprintf(thread[i].path, sizeof(thread[i].path), "%s/%s", path, de[i]->d_name);
+
+        if (pthread_create(&thread[i].thread, NULL, add_device, &thread[i]) != 0) {
+            ret = 0;
+            break;
+        }
+    }
+
+    for (i = 0; i < cnt; i++) {
+        pthread_join(thread[i].thread, NULL);
+    }
+
+    free(thread);
+    pthread_mutex_destroy(&mutex);
+
+free_de:
+    for (i = 0; i < cnt; i++) {
+        free(de[i]);
+    }
+
+    free(de);
+    return ret;
+}"""
+new_scan = """static int scan_devices(struct udev_enumerate *udev_enumerate, const char *path)
+{
+    struct udev_enumerate_thread *item;
+    pthread_mutex_t mutex;
+    int i, cnt;
+    struct dirent **de;
+
+    cnt = scandir(path, &de, filter_dot, NULL);
+
+    if (cnt == -1) {
+        return 0;
+    }
+
+    item = calloc(1, sizeof(*item));
+    if (!item) {
+        for (i = 0; i < cnt; i++) free(de[i]);
+        free(de);
+        return 0;
+    }
+
+    pthread_mutex_init(&mutex, NULL);
+    item->mutex = &mutex;
+    item->udev_enumerate = udev_enumerate;
+
+    for (i = 0; i < cnt; i++) {
+        snprintf(item->path, sizeof(item->path), "%s/%s", path, de[i]->d_name);
+        add_device(item);
+        free(de[i]);
+    }
+
+    free(item);
+    pthread_mutex_destroy(&mutex);
+    free(de);
+    return 1;
+}"""
+assert old_scan in es, "scan_devices pattern mismatch in udev_enumerate.c"
+enum_c.write_text(es.replace(old_scan, new_scan))
+PY
   (
     cd "$GUIBLD/libudev/libudev-zero-1.0.3"
     make CC=x86_64-linux-musl-gcc AR=x86_64-linux-musl-ar PREFIX=/usr LIBDIR=/usr/lib CFLAGS="-Os" all libudev.pc
@@ -271,7 +399,7 @@ if [ "$FORCE" = "1" ] || [ ! -f "$GUISYS/usr/lib/libinput.so.10" ] || ! pkg_done
   strip_tree "$ST"
   rm -f "$REPO_DIR/packages"/zyreca-input-seat-*.zpkg
   bash /mnt/g/CustomOS-Research/scripts/build-zpkg.sh \
-    zyreca-input-seat "0.5.0" "$ST" "seatd, libudev-zero, libevdev, libinput & libxkbcommon input stack" "wayland-base" "$REPO_DIR"
+    zyreca-input-seat "0.5.1" "$ST" "seatd, libudev-zero, libevdev, libinput & libxkbcommon input stack" "wayland-base" "$REPO_DIR"
   rm -rf "$ST"
 fi
 

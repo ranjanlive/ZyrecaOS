@@ -67,4 +67,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-exec zyreca-wm "$@" >"$XDG_RUNTIME_DIR/zyreca-wm.log" 2>&1
+WM_LOG="$XDG_RUNTIME_DIR/zyreca-wm.log"
+set +e
+zyreca-wm "$@" >"$WM_LOG" 2>&1
+RC=$?
+if [ "$RC" -ne 0 ] && [ -z "${WLR_RENDERER:-}" ]; then
+  cp -f "$WM_LOG" "${WM_LOG}.prev" 2>/dev/null || true
+  echo "zyreca-session: primary renderer exited ($RC); retrying with WLR_RENDERER=pixman..." >&2
+  WLR_RENDERER=pixman zyreca-wm "$@" >"$WM_LOG" 2>&1
+  RC=$?
+fi
+set -e
+if [ "$RC" -ne 0 ]; then
+  echo "zyreca-session: compositor exited with code $RC. Log ($WM_LOG):" >&2
+  tail -n 25 "$WM_LOG" >&2 || true
+  [ -f /tmp/zyreca-wm-crash.log ] && cat /tmp/zyreca-wm-crash.log >&2 || true
+fi
+exit "$RC"

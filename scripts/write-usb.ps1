@@ -1,6 +1,6 @@
 param(
     [int]$DiskNumber = 3,
-    [string]$IsoPath = "G:\CustomOS-Research\artifacts\x86_64\linux-7.3.7-universal\zyreca-os-7.3.7-x86_64-live.iso",
+    [string]$IsoPath = "G:\CustomOS-Research\artifacts\x86_64\linux-7.3.7-universal\zyreca-os-7.3.7-x86_64-desktop.iso",
     [switch]$Force
 )
 

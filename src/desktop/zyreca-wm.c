@@ -1,6 +1,11 @@
-#define _POSIX_C_SOURCE 200809L
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <assert.h>
+#include <dlfcn.h>
+#include <fcntl.h>
 #include <getopt.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,6 +14,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #include <wayland-server-core.h>
@@ -731,11 +737,42 @@ static void server_cursor_frame(struct wl_listener *listener, void *data) {
 	wlr_seat_pointer_notify_frame(server->seat);
 }
 
+static const char *volatile g_wm_stage = "boot";
+
+static void crash_handler(int sig, siginfo_t *si, void *uctx) {
+	void *pc = NULL;
+#if defined(__x86_64__) && defined(REG_RIP)
+	if (uctx) {
+		ucontext_t *uc = (ucontext_t *)uctx;
+		pc = (void *)(uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+	}
+#endif
+	Dl_info info = {0};
+	if (pc) dladdr(pc, &info);
+	char msg[512];
+	int n = snprintf(msg, sizeof(msg),
+		"zyreca-wm FATAL signal=%d stage=%s addr=%p pc=%p (%s:%s+%p)\n",
+		sig, g_wm_stage, si ? si->si_addr : NULL, pc,
+		info.dli_fname ? info.dli_fname : "?",
+		info.dli_sname ? info.dli_sname : "?",
+		(pc && info.dli_saddr) ? (void *)((uintptr_t)pc - (uintptr_t)info.dli_saddr) : NULL);
+	if (n > 0) {
+		(void)!write(STDERR_FILENO, msg, (size_t)n);
+		int fd = open("/tmp/zyreca-wm-crash.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+		if (fd >= 0) {
+			(void)!write(fd, msg, (size_t)n);
+			close(fd);
+		}
+	}
+	_exit(128 + sig);
+}
+
 static void output_frame(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct zyreca_output *output = wl_container_of(listener, output, frame);
 	struct wlr_scene_output *scene_output = wlr_scene_get_scene_output(
 		output->server->scene, output->wlr_output);
+	if (!scene_output) return;
 	wlr_scene_output_commit(scene_output, NULL);
 
 	struct timespec now;
@@ -771,13 +808,21 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 	struct zyreca_server *server = wl_container_of(listener, server, new_output);
 	struct wlr_output *wlr_output = data;
 
-	wlr_output_init_render(wlr_output, server->allocator, server->renderer);
+	g_wm_stage = "output_init_render";
+	if (!wlr_output_init_render(wlr_output, server->allocator, server->renderer)) {
+		wlr_log(WLR_ERROR, "Failed to init output render on %s", wlr_output->name);
+		return;
+	}
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
 	wlr_output_state_set_enabled(&state, true);
 	struct wlr_output_mode *mode = wlr_output_preferred_mode(wlr_output);
 	if (mode) wlr_output_state_set_mode(&state, mode);
-	wlr_output_commit_state(wlr_output, &state);
+	if (!wlr_output_commit_state(wlr_output, &state)) {
+		wlr_log(WLR_ERROR, "Failed initial modeset commit on %s", wlr_output->name);
+		wlr_output_state_finish(&state);
+		return;
+	}
 	wlr_output_state_finish(&state);
 
 	struct zyreca_output *output = calloc(1, sizeof(*output));
@@ -786,6 +831,8 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 
 	int ow = 1280, oh = 800;
 	wlr_output_effective_resolution(wlr_output, &ow, &oh);
+	if (ow <= 0) ow = 1280;
+	if (oh <= 0) oh = 800;
 	output->usable_area.width = ow;
 	output->usable_area.height = oh;
 
@@ -802,7 +849,9 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 	wl_list_insert(&server->outputs, &output->link);
 	struct wlr_output_layout_output *l_out = wlr_output_layout_add_auto(server->output_layout, wlr_output);
 	struct wlr_scene_output *s_out = wlr_scene_output_create(server->scene, wlr_output);
-	wlr_scene_output_layout_add_output(server->scene_layout, l_out, s_out);
+	if (l_out && s_out) {
+		wlr_scene_output_layout_add_output(server->scene_layout, l_out, s_out);
+	}
 }
 
 static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
@@ -1078,6 +1127,22 @@ static void server_new_layer_surface(struct wl_listener *listener, void *data) {
 }
 
 int main(int argc, char *argv[]) {
+	struct sigaction sa = {0};
+	sa.sa_sigaction = crash_handler;
+	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	sigaction(SIGSEGV, &sa, NULL);
+	sigaction(SIGABRT, &sa, NULL);
+	sigaction(SIGBUS, &sa, NULL);
+	sigaction(SIGFPE, &sa, NULL);
+
+	/* Ensure musl worker threads (Mesa u_queue, libinput) have 4 MiB stacks instead of 128 KiB */
+	pthread_attr_t pattr;
+	if (pthread_attr_init(&pattr) == 0) {
+		pthread_attr_setstacksize(&pattr, 4 * 1024 * 1024);
+		pthread_setattr_default_np(&pattr);
+		pthread_attr_destroy(&pattr);
+	}
+
 	wlr_log_init(WLR_INFO, NULL);
 	signal(SIGCHLD, SIG_IGN);
 
@@ -1095,13 +1160,16 @@ int main(int argc, char *argv[]) {
 	}
 
 	struct zyreca_server server = {0};
+	g_wm_stage = "wl_display_create";
 	server.wl_display = wl_display_create();
+	g_wm_stage = "wlr_backend_autocreate";
 	server.backend = wlr_backend_autocreate(wl_display_get_event_loop(server.wl_display), NULL);
 	if (!server.backend) {
 		fprintf(stderr, "zyreca-wm: failed to create wlr_backend (ensure seatd is running)\n");
 		return 1;
 	}
 
+	g_wm_stage = "wlr_renderer_autocreate";
 	server.renderer = wlr_renderer_autocreate(server.backend);
 	if (!server.renderer) {
 		fprintf(stderr, "zyreca-wm: failed to create wlr_renderer\n");
@@ -1109,6 +1177,7 @@ int main(int argc, char *argv[]) {
 	}
 	wlr_renderer_init_wl_display(server.renderer, server.wl_display);
 
+	g_wm_stage = "wlr_allocator_autocreate";
 	server.allocator = wlr_allocator_autocreate(server.backend, server.renderer);
 	if (!server.allocator) {
 		fprintf(stderr, "zyreca-wm: failed to create wlr_allocator\n");
@@ -1174,6 +1243,7 @@ int main(int argc, char *argv[]) {
 	server.request_set_selection.notify = seat_request_set_selection;
 	wl_signal_add(&server.seat->events.request_set_selection, &server.request_set_selection);
 
+	g_wm_stage = "wlr_backend_start";
 	const char *socket = wl_display_add_socket_auto(server.wl_display);
 	if (!socket || !wlr_backend_start(server.backend)) {
 		wlr_backend_destroy(server.backend);
@@ -1182,13 +1252,16 @@ int main(int argc, char *argv[]) {
 	}
 
 	setenv("WAYLAND_DISPLAY", socket, true);
+	g_wm_stage = "spawn_startup";
 	if (startup_cmd && startup_cmd[0]) {
 		spawn_cmd(startup_cmd);
 	}
 
 	wlr_log(WLR_INFO, "ZyrecaOS Compositor running on WAYLAND_DISPLAY=%s", socket);
 	fflush(stderr);
+	g_wm_stage = "event_loop";
 	wl_display_run(server.wl_display);
+	g_wm_stage = "shutdown";
 
 	wl_display_destroy_clients(server.wl_display);
 	wlr_scene_node_destroy(&server.scene->tree.node);
